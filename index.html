@@ -252,7 +252,7 @@ async function sign(){
   let ipaBytes;
   if($("ipa").files[0])ipaBytes=await fileBytes($("ipa"));
   else{show("正在下载本站 Khôn签 IPA…");
-    let r; try{r=await fetch("./KhonSign-unsigned.ipa"); if(!r.ok) throw 0;}catch(e){r=await fetch(DEFAULT_IPA_URL);}
+    const r=await Promise.any(["./KhonSign-unsigned.ipa",DEFAULT_IPA_URL].map(u=>fetch(u).then(x=>{if(!x.ok)throw 0;return x;})));
     if(!r.ok)throw new Error("本站 IPA 下载失败，请手动选择 IPA");
     ipaBytes=new Uint8Array(await r.arrayBuffer());}
   ipaBytes=await preprocess(ipaBytes);
