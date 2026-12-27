@@ -36,11 +36,11 @@ a{color:#5394f7}
 </style>
 <script type="importmap">{"imports":{"jszip":"./engine/jszip.js"}}</script>
 </head><body><div class="card">
-<h1>Khôn签在线安装</h1><span class="tag">iOS 16+</span>
+<h1>Khôn签在线安装</h1><span class="tag">iOS 18+</span>
 <p class="sub">选证书，点签名并安装。签名在你浏览器里完成，证书不上传。</p>
 <p class="sub">在线安装单包上限 25MB，建议只签签名工具；其他应用请用签名工具安装。</p>
 <input type="file" class="hide" id="ipa" accept=".ipa">
-<label class="upload" id="ipaBox" for="ipa"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v6M9.5 11.5 12 14l2.5-2.5"/></svg></span><span class="tx"><span class="tt" id="ipaTitle">选择 IPA 文件</span><span class="sb" id="ipaSub">不选默认本站 Khôn签 · .ipa</span></span><span class="clr" id="ipaClear">×</span></label>
+<label class="upload" id="ipaBox" for="ipa"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v6M9.5 11.5 12 14l2.5-2.5"/></svg></span><span class="tx"><span class="tt" id="ipaTitle">选择 IPA 文件</span><span class="sb" id="ipaSub">不选默认本站 Khôn签</span></span><span class="clr" id="ipaClear">×</span></label>
 <div class="info" id="ipaInfo"></div>
 <input type="file" class="hide" id="p12" accept=".p12">
 <label class="upload" id="p12Box" for="p12"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/><path d="M9.5 12l2 2 3.5-4"/></svg></span><span class="tx"><span class="tt" id="p12Title">选择证书文件</span><span class="sb" id="p12Sub">.p12 证书文件</span></span><span class="clr" id="p12Clear">×</span></label>
@@ -206,7 +206,7 @@ $("prov").onchange=async()=>{const f=$("prov").files[0],box=$("provInfo");
   const exp=pick("ExpirationDate"); let warn="";
   if(exp){const d=new Date(exp); if(d<new Date())warn="（已过期）"; else if(d-Date.now()<7*864e5)warn="（7天内过期）";}
   box.textContent=[pick("TeamName"),exp?"过期 "+new Date(exp).toLocaleDateString("zh-CN")+warn:""].filter(Boolean).join(" · ")||"没解析到信息，确认是有效描述文件";};
-const UPLOAD_DEFAULTS={ipa:["选择 IPA 文件","不选默认本站 Khôn签 · .ipa"],p12:["选择证书文件",".p12 证书文件"],prov:["选择描述文件",".mobileprovision 描述文件"]};
+const UPLOAD_DEFAULTS={ipa:["选择 IPA 文件","不选默认本站 Khôn签"],p12:["选择证书文件",".p12 证书文件"],prov:["选择描述文件",".mobileprovision 描述文件"]};
 function syncUpload(id){
   const f=$(id).files[0],box=$(id+"Box");
   box.classList.toggle("has",!!f);
