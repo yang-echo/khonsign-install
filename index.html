@@ -4,24 +4,140 @@
 body{font-family:-apple-system,sans-serif;background:#f2f2f7;margin:0;padding:24px;color:#111}
 .card{background:#fff;border-radius:16px;padding:24px;max-width:560px;margin:24px auto}
 h1{font-size:26px;margin:0 0 8px}h2{font-size:18px;margin:24px 0 8px}
-.btn{display:block;text-align:center;background:#5394f7;color:#fff;padding:14px;border-radius:12px;text-decoration:none;font-size:17px;margin:20px 0}
+.btn{display:block;width:100%;box-sizing:border-box;text-align:center;background:#5394f7;color:#fff;padding:14px;border:0;border-radius:12px;text-decoration:none;font-size:17px;margin:14px 0;cursor:pointer}
+.btn:disabled{background:#b9d2f7}
+.btn.ghost{background:#eaf2fe;color:#5394f7}
 p,li{color:#444;line-height:1.7}ol{padding-left:22px}
 .tag{display:inline-block;background:#eaf2fe;color:#5394f7;border-radius:8px;padding:2px 10px;font-size:13px}
-</style></head><body><div class="card">
+label{display:block;margin:14px 0 6px;font-weight:600}
+input[type=file],input[type=password]{width:100%;box-sizing:border-box;padding:10px;border:1px solid #ddd;border-radius:10px;background:#fff;font-size:15px}
+#status{white-space:pre-wrap;background:#f2f2f7;border-radius:10px;padding:12px;font-size:14px;display:none}
+#status.err{background:#fdecec;color:#b00020}
+.small{font-size:13px;color:#888}
+</style>
+<script type="importmap">
+{"imports":{"jszip":"https://cdn.jsdelivr.net/npm/jszip@3.10.1/+esm"}}
+</script>
+</head><body><div class="card">
 <h1>Khôn签</h1><span class="tag">iOS 16+</span>
-<p>自用签名工具，缅怀已关闭服务的轻松签。导入 IPA 与自己的证书，在手机上签名安装。</p>
-<a class="btn" href="https://cdn.jsdelivr.net/gh/yang-echo/khonsign-install@main/KhonSign-unsigned.ipa">下载未签名 IPA</a>
-<p style="text-align:center">下载不了点 <a href="KhonSign-unsigned.ipa">备用下载</a></p>
-<h2>第一次安装</h2>
-<p>未签名 IPA 不能直接安装，需要用你自己的证书签名后安装，任选一种：</p>
+<p>自用签名工具，缅怀已关闭服务的轻松签。选你的证书，在本页浏览器里直接签名安装。</p>
+<p><b>证书不上传：</b>签名在你自己的浏览器里完成，.p12、描述文件和密码不会发送到任何服务器。</p>
+
+<h2>在线签名安装</h2>
+<label>证书文件（.p12）</label>
+<input type="file" id="p12" accept=".p12">
+<label>描述文件（.mobileprovision）</label>
+<input type="file" id="prov" accept=".mobileprovision">
+<label>证书密码</label>
+<input type="password" id="pwd" placeholder="输入 .p12 的密码" autocomplete="off">
+<label>IPA 文件（不选则用本站 Khôn签）</label>
+<input type="file" id="ipa" accept=".ipa">
+<button class="btn" id="signBtn">签名</button>
+<div id="status"></div>
+<a class="btn ghost" id="downloadBtn" style="display:none">下载已签名 IPA</a>
+<button class="btn" id="installBtn" style="display:none">在线安装</button>
+<p class="small">首次签名要下载签名引擎（约 3.5MB），请用 Wi-Fi 并耐心等。手机浏览器内存有限，大 IPA 建议用电脑浏览器签。</p>
+
+<h2>其他安装方式</h2>
+<a class="btn ghost" href="https://cdn.jsdelivr.net/gh/yang-echo/khonsign-install@main/KhonSign-unsigned.ipa">下载未签名 IPA</a>
 <ol>
-<li><b>爱思助手（电脑）</b>：电脑连手机，打开爱思助手导入证书（.p12 + .mobileprovision + 证书密码）和本页下载的 IPA，签名后安装。</li>
-<li><b>现有签名软件</b>：在你现有的签名软件里导入证书，选本页 IPA 签名安装。</li>
+<li><b>爱思助手（电脑）</b>：导入证书三件套和未签名 IPA，签名后安装。</li>
+<li><b>现有签名软件</b>：导入证书，选未签名 IPA 签名安装。</li>
 </ol>
 <h2>证书说明</h2>
-<p>需要自备证书三件套：.p12 文件、.mobileprovision 文件、证书密码。证书只在你自己设备上使用，不经过本站。没有证书可先到 <a href="https://udid.vipios.de5.net/udid">UDID 获取页</a> 拿到设备 UDID 再购买绑定。</p>
+<p>需要自备证书三件套：.p12 文件、.mobileprovision 文件、证书密码。没有证书可先到 <a href="https://udid.vipios.de5.net/udid">UDID 获取页</a> 拿到设备 UDID 再购买绑定。</p>
 <h2>已安装旧版</h2>
-<p>下载新版 IPA，用同一张证书签名覆盖安装即可，数据保留。</p>
+<p>用同一张证书重新签名覆盖安装即可，数据保留。</p>
 <h2>问题反馈</h2>
 <p>官方 QQ 群：751628405</p>
-</div></body></html>
+<p class="small">签名引擎：<a href="https://github.com/zhlynn/zsign">zsign</a>（MIT）WASM 版 <a href="https://github.com/gabrieldonadel/zsign-wasm">zsign-wasm</a>（MIT）。</p>
+</div>
+<script type="module">
+// 临时托管接口（部署后填地址）：POST 已签名 IPA，返回 {installUrl}
+const UPLOAD_ENDPOINT = "";
+const DEFAULT_IPA_URL = "https://cdn.jsdelivr.net/gh/yang-echo/khonsign-install@main/KhonSign-unsigned.ipa";
+const ZSIGN_URL = "https://cdn.jsdelivr.net/npm/zsign-wasm@0.0.4/dist/index.js";
+
+const $ = id => document.getElementById(id);
+const status = $("status");
+let signedBlob = null;
+
+function show(msg, err) {
+  status.style.display = "block";
+  status.className = err ? "err" : "";
+  status.textContent = msg;
+}
+async function fileBytes(input) {
+  return new Uint8Array(await input.files[0].arrayBuffer());
+}
+
+$("signBtn").onclick = async () => {
+  const btn = $("signBtn");
+  try {
+    if (!$("p12").files[0]) return show("请先选择 .p12 证书文件。", true);
+    if (!$("prov").files[0]) return show("请先选择 .mobileprovision 描述文件。", true);
+    btn.disabled = true;
+    $("downloadBtn").style.display = "none";
+    $("installBtn").style.display = "none";
+
+    show("正在加载签名引擎（首次约 3.5MB）…");
+    let createResigner;
+    try {
+      ({ createResigner } = await import(ZSIGN_URL));
+    } catch (e) {
+      throw new Error("签名引擎加载失败，请检查网络后重试，或改用爱思助手安装。");
+    }
+    const resigner = await createResigner();
+
+    show("正在读取文件…");
+    let ipaBytes;
+    if ($("ipa").files[0]) {
+      ipaBytes = await fileBytes($("ipa"));
+    } else {
+      show("正在下载本站 Khôn签 IPA…");
+      const r = await fetch(DEFAULT_IPA_URL);
+      if (!r.ok) throw new Error("本站 IPA 下载失败，请手动选择 IPA 文件再签。");
+      ipaBytes = new Uint8Array(await r.arrayBuffer());
+    }
+
+    show("正在签名，请勿关闭页面…");
+    const out = await resigner.signIpa(ipaBytes, {
+      pkey: await fileBytes($("p12")),
+      prov: await fileBytes($("prov")),
+      password: $("pwd").value,
+      adhoc: false,
+      forceSign: true,
+    });
+    signedBlob = new Blob([out.data], { type: "application/octet-stream" });
+    const dl = $("downloadBtn");
+    dl.href = URL.createObjectURL(signedBlob);
+    dl.download = "KhonSign-signed.ipa";
+    dl.style.display = "block";
+    $("installBtn").style.display = "block";
+    show("签名完成。可以下载已签名 IPA，或点在线安装。");
+  } catch (e) {
+    show("签名失败：" + (e && e.message ? e.message : e) +
+      "\n请核对证书、描述文件和密码是否匹配，描述文件是否包含本机 UDID。", true);
+  } finally {
+    btn.disabled = false;
+  }
+};
+
+$("installBtn").onclick = async () => {
+  if (!signedBlob) return show("请先签名。", true);
+  if (!UPLOAD_ENDPOINT) {
+    return show("在线安装服务还没开通。先点「下载已签名 IPA」，再用爱思助手装到手机。", true);
+  }
+  try {
+    show("正在上传已签名 IPA 生成安装链接…");
+    const r = await fetch(UPLOAD_ENDPOINT, { method: "POST", body: signedBlob });
+    if (!r.ok) throw new Error("上传失败（" + r.status + "）");
+    const { installUrl } = await r.json();
+    if (!installUrl) throw new Error("服务器没返回安装链接");
+    location.href = installUrl;
+  } catch (e) {
+    show("在线安装失败：" + e.message + "。可改下载已签名 IPA 用爱思安装。", true);
+  }
+};
+</script>
+</body></html>
