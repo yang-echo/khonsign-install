@@ -53,6 +53,7 @@ a{color:#5394f7}
 <button class="btn" id="signInstallBtn">签名并安装</button>
 <button class="btn ghost" id="signDownloadBtn">只签名下载</button>
 <div id="status"></div>
+<a class="btn" id="installBtn" style="display:none;text-align:center;text-decoration:none">点这里安装</a>
 <a class="btn ghost" id="downloadBtn" style="display:none">下载已签名 IPA</a>
 <details><summary>高级选项</summary>
 <label>应用名称（留空保持原样）</label><input type="text" id="optName">
@@ -291,8 +292,9 @@ async function run(install){
     if(!r.ok)throw new Error("安装链接生成失败（"+r.status+"）");
     const {installUrl}=await r.json();
     if(!installUrl)throw new Error("服务器没返回安装链接");
-    show("正在拉起安装，点弹窗里的「安装」…");
-    location.href=installUrl;
+    const ib=$("installBtn"); ib.href=installUrl; ib.style.display="block";
+    show("签名完成，点下面「点这里安装」，再点弹窗里的「安装」。");
+    ib.scrollIntoView({behavior:"smooth",block:"center"});
   }catch(e){
     const msg=(e&&e.message?e.message:String(e));
     show((install?"签名/安装":"签名")+"失败："+msg+
