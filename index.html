@@ -252,7 +252,7 @@ async function sign(){
   let ipaBytes;
   if($("ipa").files[0])ipaBytes=await fileBytes($("ipa"));
   else{show("正在下载本站 Khôn签 IPA…");
-    const r=await Promise.any(["./KhonSign-unsigned.ipa",DEFAULT_IPA_URL].map(u=>fetch(u).then(x=>{if(!x.ok)throw 0;return x;})));
+    let r; try{r=await Promise.any(["./KhonSign-unsigned.ipa",DEFAULT_IPA_URL].map(u=>fetch(u).then(x=>{if(!x.ok)throw 0;return x;})));}catch(e){throw new Error("IPA 下载失败，换网络重试或手动选择 IPA");}
     if(!r.ok)throw new Error("本站 IPA 下载失败，请手动选择 IPA");
     ipaBytes=new Uint8Array(await r.arrayBuffer());}
   ipaBytes=await preprocess(ipaBytes);
@@ -280,7 +280,7 @@ async function run(install){
     if(!install){show("签名完成，点下面下载已签名 IPA。");return;}
     show("签名完成，正在生成安装链接…");
     const q=new URLSearchParams(signedMeta);
-    const r=await fetch(UPLOAD_ENDPOINT+"?"+q,{method:"POST",body:signedBlob});
+    let r; try{r=await fetch(UPLOAD_ENDPOINT+"?"+q,{method:"POST",body:signedBlob});}catch(e){throw new Error("已签名，但上传安装包失败，换网络重试或点只签名下载");}
     if(!r.ok)throw new Error("安装链接生成失败（"+r.status+"）");
     const {installUrl}=await r.json();
     if(!installUrl)throw new Error("服务器没返回安装链接");
