@@ -79,7 +79,7 @@ const UPLOAD_ENDPOINT = "https://plist.vipios.de5.net/upload";
 const DEFAULT_IPA_URL = "https://cdn.jsdelivr.net/gh/yang-echo/khonsign-install@main/KhonSign-unsigned.ipa";
 const ZSIGN_URLS = ["./engine/dist/index.js","https://cdn.jsdelivr.net/npm/zsign-wasm@0.0.4/dist/index.js"];
 const JSZIP_URLS = ["./engine/jszip.js","https://cdn.jsdelivr.net/npm/jszip@3.10.1/+esm"];
-async function importAny(urls){let e;for(const u of urls){try{return await Promise.race([import(u),new Promise((_,rej)=>setTimeout(()=>rej(new Error("timeout")),45000))]);}catch(err){e=err;}}throw e;}
+async function importAny(urls){return Promise.any(urls.map(u=>Promise.race([import(u),new Promise((_,rej)=>setTimeout(()=>rej(new Error("timeout")),60000))])));}
 function fetchTimeout(u,opts,ms){const c=new AbortController();const t=setTimeout(()=>c.abort(),ms);return fetch(u,{...opts,signal:c.signal}).finally(()=>clearTimeout(t));}
 const $ = id => document.getElementById(id);
 const status = $("status");
