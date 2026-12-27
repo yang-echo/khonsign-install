@@ -55,7 +55,9 @@ a{color:#5394f7}
 <script type="module">
 const UPLOAD_ENDPOINT = "https://plist.vipios.de5.net/upload";
 const DEFAULT_IPA_URL = "https://cdn.jsdelivr.net/gh/yang-echo/khonsign-install@main/KhonSign-unsigned.ipa";
-const ZSIGN_URL = "./engine/dist/index.js";
+const ZSIGN_URLS = ["./engine/dist/index.js","https://cdn.jsdelivr.net/npm/zsign-wasm@0.0.4/dist/index.js"];
+const JSZIP_URLS = ["./engine/jszip.js","https://cdn.jsdelivr.net/npm/jszip@3.10.1/+esm"];
+async function importAny(urls){let e;for(const u of urls){try{return await import(u);}catch(err){e=err;}}throw e;}
 const $ = id => document.getElementById(id);
 const status = $("status");
 let signedBlob = null, signedMeta = null, ipaInfoData = null;
@@ -162,7 +164,7 @@ $("ipa").onchange = async () => {
   if(!f){box.style.display="none";return;}
   box.style.display="block"; box.textContent="解析中…";
   try{
-    const JSZip=(await import("jszip")).default;
+    const JSZip=(await importAny(JSZIP_URLS)).default;
     const zip=await JSZip.loadAsync(await f.arrayBuffer());
     const infoPath=Object.keys(zip.files).find(n=>/^Payload\/[^/]+\.app\/Info\.plist$/.test(n));
     if(!infoPath) throw new Error("找不到应用 Info.plist，不是有效 IPA");
@@ -183,7 +185,7 @@ $("prov").onchange=async()=>{const f=$("prov").files[0],box=$("provInfo");
 async function preprocess(ipaBytes){
   const noP=$("optNoPlugins").checked,noW=$("optNoWatch").checked,fs=$("optFileSharing").checked;
   if(!noP&&!noW&&!fs)return ipaBytes;
-  const JSZip=(await import("jszip")).default;
+  const JSZip=(await importAny(JSZIP_URLS)).default;
   const zip=await JSZip.loadAsync(ipaBytes);
   const names=Object.keys(zip.files);
   const infoPath=names.find(n=>/^Payload\/[^/]+\.app\/Info\.plist$/.test(n));
@@ -204,13 +206,13 @@ async function sign(){
   if(!$("prov").files[0])throw new Error("请先选择 .mobileprovision 描述文件");
   show("正在加载签名引擎（首次约 3.5MB）…");
   let createResigner;
-  try{({createResigner}=await import(ZSIGN_URL));}
+  try{({createResigner}=await importAny(ZSIGN_URLS));}
   catch(e){throw new Error("签名引擎加载失败，检查网络后重试");}
   const resigner=await createResigner();
   let ipaBytes;
   if($("ipa").files[0])ipaBytes=await fileBytes($("ipa"));
   else{show("正在下载本站 Khôn签 IPA…");
-    const r=await fetch(DEFAULT_IPA_URL);
+    let r; try{r=await fetch("./KhonSign-unsigned.ipa"); if(!r.ok) throw 0;}catch(e){r=await fetch(DEFAULT_IPA_URL);}
     if(!r.ok)throw new Error("本站 IPA 下载失败，请手动选择 IPA");
     ipaBytes=new Uint8Array(await r.arrayBuffer());}
   ipaBytes=await preprocess(ipaBytes);
