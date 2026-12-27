@@ -7,7 +7,20 @@ h1{font-size:24px;margin:0;display:inline}
 .tag{background:#eaf2fe;color:#5394f7;border-radius:8px;padding:2px 10px;font-size:13px;margin-left:8px}
 .sub{color:#555;margin:8px 0 16px;line-height:1.6}
 label{display:block;margin:12px 0 5px;font-weight:600;font-size:15px}
-input[type=file],input[type=password],input[type=text]{width:100%;box-sizing:border-box;padding:10px;border:1px solid #ddd;border-radius:10px;background:#fff;font-size:15px}
+input[type=password],input[type=text]{width:100%;box-sizing:border-box;padding:13px 14px;border:1.5px solid #d8e2f2;border-radius:14px;background:#fbfcff;font-size:15px;outline:none}
+input[type=password]:focus,input[type=text]:focus{border-color:#5394f7;background:#fff;box-shadow:0 0 0 3px #eaf2fe}
+.upload{display:flex;align-items:center;gap:12px;margin:10px 0 0;padding:14px;border:1.5px dashed #b9d2f7;border-radius:14px;background:#fbfcff;cursor:pointer;transition:border-color .15s,background .15s}
+.upload:active{background:#eaf2fe}
+.upload.drag{border-color:#5394f7;background:#eaf2fe}
+.upload.has{border-style:solid;border-color:#5394f7;background:#f4f9ff}
+.upload .ic{flex:none;width:38px;height:38px;border-radius:10px;background:#eaf2fe;color:#5394f7;display:flex;align-items:center;justify-content:center}
+.upload .ic svg{width:22px;height:22px}
+.upload .tx{flex:1;min-width:0}
+.upload .tt{display:block;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.upload .sb{display:block;font-size:13px;color:#888;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.upload .clr{display:none;flex:none;width:28px;height:28px;border-radius:50%;background:#eaf2fe;color:#5394f7;text-align:center;line-height:28px;font-size:16px}
+.upload.has .clr{display:block}
+input[type=file].hide{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
 .info{color:#555;font-size:13px;margin-top:5px;word-break:break-all;display:none}
 .btn{display:block;width:100%;box-sizing:border-box;text-align:center;background:#5394f7;color:#fff;padding:15px;border:0;border-radius:12px;font-size:17px;margin:16px 0 0;cursor:pointer}
 .btn:disabled{background:#b9d2f7}
@@ -26,12 +39,15 @@ a{color:#5394f7}
 <h1>Khôn签</h1><span class="tag">iOS 16+</span>
 <p class="sub">选证书，点签名并安装。签名在你浏览器里完成，证书不上传。</p>
 <p class="sub">在线安装单包上限 25MB，建议只签签名工具；其他应用请用签名工具安装。</p>
-<label>IPA（不选默认本站 Khôn签）</label>
-<input type="file" id="ipa" accept=".ipa"><div class="info" id="ipaInfo"></div>
-<label>证书 .p12</label>
-<input type="file" id="p12" accept=".p12"><div class="info" id="p12Info"></div>
-<label>描述文件 .mobileprovision</label>
-<input type="file" id="prov" accept=".mobileprovision"><div class="info" id="provInfo"></div>
+<input type="file" class="hide" id="ipa" accept=".ipa">
+<label class="upload" id="ipaBox" for="ipa"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v6M9.5 11.5 12 14l2.5-2.5"/></svg></span><span class="tx"><span class="tt" id="ipaTitle">选择 IPA 文件</span><span class="sb" id="ipaSub">不选默认本站 Khôn签 · .ipa</span></span><span class="clr" id="ipaClear">×</span></label>
+<div class="info" id="ipaInfo"></div>
+<input type="file" class="hide" id="p12" accept=".p12">
+<label class="upload" id="p12Box" for="p12"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/><path d="M9.5 12l2 2 3.5-4"/></svg></span><span class="tx"><span class="tt" id="p12Title">选择证书文件</span><span class="sb" id="p12Sub">.p12 证书文件</span></span><span class="clr" id="p12Clear">×</span></label>
+<div class="info" id="p12Info"></div>
+<input type="file" class="hide" id="prov" accept=".mobileprovision">
+<label class="upload" id="provBox" for="prov"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/></svg></span><span class="tx"><span class="tt" id="provTitle">选择描述文件</span><span class="sb" id="provSub">.mobileprovision 描述文件</span></span><span class="clr" id="provClear">×</span></label>
+<div class="info" id="provInfo"></div>
 <label>证书密码</label>
 <input type="password" id="pwd" placeholder="输入 .p12 密码" autocomplete="off">
 <button class="btn" id="signInstallBtn">签名并安装</button>
@@ -182,6 +198,27 @@ $("prov").onchange=async()=>{const f=$("prov").files[0],box=$("provInfo");
   const exp=pick("ExpirationDate"); let warn="";
   if(exp){const d=new Date(exp); if(d<new Date())warn="（已过期）"; else if(d-Date.now()<7*864e5)warn="（7天内过期）";}
   box.textContent=[pick("TeamName"),exp?"过期 "+new Date(exp).toLocaleDateString("zh-CN")+warn:""].filter(Boolean).join(" · ")||"没解析到信息，确认是有效描述文件";};
+const UPLOAD_DEFAULTS={ipa:["选择 IPA 文件","不选默认本站 Khôn签 · .ipa"],p12:["选择证书文件",".p12 证书文件"],prov:["选择描述文件",".mobileprovision 描述文件"]};
+function syncUpload(id){
+  const f=$(id).files[0],box=$(id+"Box");
+  box.classList.toggle("has",!!f);
+  $(id+"Title").textContent=f?f.name:UPLOAD_DEFAULTS[id][0];
+  $(id+"Sub").textContent=f?fmtSize(f.size)+" · 点击重选":UPLOAD_DEFAULTS[id][1];
+}
+for(const id of ["ipa","p12","prov"]){
+  const input=$(id),box=$(id+"Box");
+  input.addEventListener("change",()=>syncUpload(id));
+  $(id+"Clear").addEventListener("click",e=>{
+    e.preventDefault();e.stopPropagation();
+    input.value="";syncUpload(id);input.dispatchEvent(new Event("change"));
+  });
+  for(const ev of ["dragenter","dragover"])box.addEventListener(ev,e=>{e.preventDefault();box.classList.add("drag");});
+  for(const ev of ["dragleave","drop"])box.addEventListener(ev,e=>{e.preventDefault();box.classList.remove("drag");});
+  box.addEventListener("drop",e=>{
+    const files=e.dataTransfer&&e.dataTransfer.files;
+    if(files&&files.length){input.files=files;syncUpload(id);input.dispatchEvent(new Event("change"));}
+  });
+}
 async function preprocess(ipaBytes){
   const noP=$("optNoPlugins").checked,noW=$("optNoWatch").checked,fs=$("optFileSharing").checked;
   if(!noP&&!noW&&!fs)return ipaBytes;
