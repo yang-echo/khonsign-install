@@ -64,7 +64,7 @@ a{color:#5394f7}
 </details>
 <div style="display:flex;gap:10px;margin:14px 0">
 <a class="btn ghost" style="flex:1;text-align:center;text-decoration:none" href="https://udid.vipios.de5.net/udid">获取 UDID</a>
-<a class="btn ghost" style="flex:1;text-align:center;text-decoration:none" href="mqqapi://card/show_pslcard?src_type=internal&version=1&uin=751628405&card_type=group&source=qrcode" onclick="navigator.clipboard&&navigator.clipboard.writeText('751628405')">QQ群 751628405</a>
+<a class="btn ghost" style="flex:1;text-align:center;text-decoration:none" href="mqqapi://card/show_pslcard?src_type=internal&version=1&uin=751628405&card_type=group&source=qrcode" onclick="navigator.clipboard&&navigator.clipboard.writeText('751628405').catch(()=>{})">QQ群 751628405</a>
 </div>
 <details><summary>说明</summary>
 <p class="small">用法：选证书三件套（.p12、.mobileprovision、证书密码），点「签名并安装」，签完自动拉起安装。IPA 不选默认本站 Khôn签。<br>
@@ -78,7 +78,8 @@ const UPLOAD_ENDPOINT = "https://plist.vipios.de5.net/upload";
 const DEFAULT_IPA_URL = "https://cdn.jsdelivr.net/gh/yang-echo/khonsign-install@main/KhonSign-unsigned.ipa";
 const ZSIGN_URLS = ["./engine/dist/index.js","https://cdn.jsdelivr.net/npm/zsign-wasm@0.0.4/dist/index.js"];
 const JSZIP_URLS = ["./engine/jszip.js","https://cdn.jsdelivr.net/npm/jszip@3.10.1/+esm"];
-async function importAny(urls){let e;for(const u of urls){try{return await import(u);}catch(err){e=err;}}throw e;}
+async function importAny(urls){let e;for(const u of urls){try{return await Promise.race([import(u),new Promise((_,rej)=>setTimeout(()=>rej(new Error("timeout")),45000))]);}catch(err){e=err;}}throw e;}
+function fetchTimeout(u,opts,ms){const c=new AbortController();const t=setTimeout(()=>c.abort(),ms);return fetch(u,{...opts,signal:c.signal}).finally(()=>clearTimeout(t));}
 const $ = id => document.getElementById(id);
 const status = $("status");
 let signedBlob = null, signedMeta = null, ipaInfoData = null;
@@ -254,9 +255,12 @@ async function sign(){
   let ipaBytes;
   if($("ipa").files[0])ipaBytes=await fileBytes($("ipa"));
   else{show("正在下载本站 Khôn签 IPA…");
-    let r; try{r=await Promise.any(["./KhonSign-unsigned.ipa",DEFAULT_IPA_URL].map(u=>fetch(u).then(x=>{if(!x.ok)throw 0;return x;})));}catch(e){throw new Error("IPA 下载失败，换网络重试或手动选择 IPA");}
+    let r; try{r=await Promise.any(["./KhonSign-unsigned.ipa",DEFAULT_IPA_URL].map(u=>fetchTimeout(u,{},90000).then(x=>{if(!x.ok)throw 0;return x;})));}catch(e){throw new Error("IPA 下载失败，换网络重试或手动选择 IPA");}
     if(!r.ok)throw new Error("本站 IPA 下载失败，请手动选择 IPA");
     ipaBytes=new Uint8Array(await r.arrayBuffer());}
+  try{const JSZip=(await importAny(JSZIP_URLS)).default;const z=await JSZip.loadAsync(ipaBytes);
+    const ip=Object.keys(z.files).find(n=>/^Payload\/[^/]+\.app\/Info\.plist$/.test(n));
+    if(ip)ipaInfoData=parseInfoPlist(await z.file(ip).async("uint8array"));}catch(e){}
   ipaBytes=await preprocess(ipaBytes);
   const opts={pkey:await fileBytes($("p12")),prov:await fileBytes($("prov")),
     password:$("pwd").value,adhoc:false,forceSign:true};
@@ -280,21 +284,23 @@ async function run(install){
   try{
     await sign();
     if(!install){show("签名完成，点下面下载已签名 IPA。");return;}
+    if(signedBlob.size>25*1024*1024)throw new Error("已签名，但包超过 25MB 不能在线安装，请点下载已签名 IPA");
     show("签名完成，正在生成安装链接…");
     const q=new URLSearchParams(signedMeta);
-    let r; try{r=await fetch(UPLOAD_ENDPOINT+"?"+q,{method:"POST",body:signedBlob});}catch(e){throw new Error("已签名，但上传安装包失败，换网络重试或点只签名下载");}
+    let r; try{r=await fetchTimeout(UPLOAD_ENDPOINT+"?"+q,{method:"POST",body:signedBlob},180000);}catch(e){throw new Error("已签名，但上传安装包失败，换网络重试或点只签名下载");}
     if(!r.ok)throw new Error("安装链接生成失败（"+r.status+"）");
     const {installUrl}=await r.json();
     if(!installUrl)throw new Error("服务器没返回安装链接");
     show("正在拉起安装，点弹窗里的「安装」…");
     location.href=installUrl;
   }catch(e){
-    show((install?"签名/安装":"签名")+"失败："+(e&&e.message?e.message:e)+
-      "\n核对证书、描述文件、密码是否匹配，描述文件是否包含本机 UDID。已签名的可改点下载。",true);
+    const msg=(e&&e.message?e.message:String(e));
+    show((install?"签名/安装":"签名")+"失败："+msg+
+      (/下载|上传|引擎|25MB/.test(msg)?"":"\n核对证书、描述文件、密码是否匹配，描述文件是否包含本机 UDID。已签名的可改点下载。"),true);
   }finally{b1.disabled=b2.disabled=false;}
 }
 // 打开页面就后台预加载引擎，选证书的功夫就下好了
-importAny(ZSIGN_URLS).catch(()=>{});
+importAny(ZSIGN_URLS).then(()=>fetch("./engine/binary/zsign-wasm.min.js")).catch(()=>{});
 $("signInstallBtn").onclick=()=>run(true);
 $("signDownloadBtn").onclick=()=>run(false);
 </script>
