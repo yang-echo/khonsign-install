@@ -13,10 +13,10 @@ export class CertificateChainBuilder {
             return this.wwdrCache;
         }
         const WWDR_URLS = [
-            'https://www.apple.com/certificateauthority/AppleWWDRCAG6.cer',
-            'https://www.apple.com/certificateauthority/AppleWWDRCAG5.cer',
-            'https://www.apple.com/certificateauthority/AppleWWDRCAG4.cer',
-            'https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer',
+            new URL('../certs/AppleWWDRCAG6.cer', import.meta.url).href,'https://www.apple.com/certificateauthority/AppleWWDRCAG6.cer',
+            new URL('../certs/AppleWWDRCAG5.cer', import.meta.url).href,'https://www.apple.com/certificateauthority/AppleWWDRCAG5.cer',
+            new URL('../certs/AppleWWDRCAG4.cer', import.meta.url).href,'https://www.apple.com/certificateauthority/AppleWWDRCAG4.cer',
+            new URL('../certs/AppleWWDRCAG3.cer', import.meta.url).href,'https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer',
         ];
         for (const url of WWDR_URLS) {
             try {
@@ -42,7 +42,9 @@ export class CertificateChainBuilder {
         if (this.rootCache) {
             return this.rootCache;
         }
-        const ROOT_URL = 'https://www.apple.com/appleca/AppleIncRootCertificate.cer';
+        const ROOT_URLS = [new URL('../certs/AppleIncRootCertificate.cer', import.meta.url).href,'https://www.apple.com/appleca/AppleIncRootCertificate.cer'];
+        let lastErr;
+        for (const ROOT_URL of ROOT_URLS) {
         try {
             const response = await fetch(ROOT_URL);
             if (!response.ok) {
@@ -52,9 +54,9 @@ export class CertificateChainBuilder {
             this.rootCache = new Uint8Array(buffer);
             return this.rootCache;
         }
-        catch (error) {
-            throw new Error(`Failed to download Apple Root CA: ${error}`);
+        catch (error) { lastErr = error; }
         }
+        throw new Error(`Failed to download Apple Root CA: ${lastErr}`);
     }
     /**
      * Convert DER to PEM format
