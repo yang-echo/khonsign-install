@@ -249,10 +249,9 @@ async function sign(){
   if(!$("p12").files[0])throw new Error("请先选择 .p12 证书文件");
   if(!$("prov").files[0])throw new Error("请先选择 .mobileprovision 描述文件");
   show("正在加载签名引擎（首次约 3.5MB，国内网络可能要等一会儿）…");
-  let createResigner;
-  try{({createResigner}=await importAny(ZSIGN_URLS));}
+  let resigner;
+  try{resigner=await loadResigner();}
   catch(e){throw new Error("签名引擎加载失败，检查网络后重试");}
-  const resigner=await createResigner();
   let ipaBytes;
   if($("ipa").files[0])ipaBytes=await fileBytes($("ipa"));
   else{show("正在下载本站 Khôn签 IPA…");
@@ -301,8 +300,10 @@ async function run(install){
       (/下载|上传|引擎|25MB/.test(msg)?"":"\n核对证书、描述文件、密码是否匹配，描述文件是否包含本机 UDID。已签名的可改点下载。"),true);
   }finally{b1.disabled=b2.disabled=false;}
 }
+let resignerPromise=null;
+function loadResigner(){if(!resignerPromise)resignerPromise=importAny(ZSIGN_URLS).then(m=>m.createResigner());return resignerPromise;}
 // 打开页面就后台预加载引擎，选证书的功夫就下好了
-importAny(ZSIGN_URLS).then(()=>fetch("./engine/binary/zsign-wasm.min.js")).catch(()=>{});
+loadResigner().catch(()=>{resignerPromise=null;});
 $("signInstallBtn").onclick=()=>run(true);
 $("signDownloadBtn").onclick=()=>run(false);
 </script>
