@@ -62,12 +62,16 @@ a{color:#5394f7}
 <div class="opt"><input type="checkbox" id="optNoWatch"><span>移除手表应用</span></div>
 <div class="opt"><input type="checkbox" id="optFileSharing"><span>打开文件共享</span></div>
 </details>
-<details><summary>说明与反馈</summary>
+<div style="display:flex;gap:10px;margin:14px 0">
+<a class="btn ghost" style="flex:1;text-align:center;text-decoration:none" href="https://udid.vipios.de5.net/udid">获取 UDID</a>
+<a class="btn ghost" style="flex:1;text-align:center;text-decoration:none" href="https://qm.qq.com/q/751628405" onclick="navigator.clipboard&&navigator.clipboard.writeText('751628405')">QQ群 751628405</a>
+</div>
+<details><summary>说明</summary>
 <p class="small">用法：选证书三件套（.p12、.mobileprovision、证书密码），点「签名并安装」，签完自动拉起安装。IPA 不选默认本站 Khôn签。<br>
 证书只在你浏览器里使用，不上传服务器；签好的包临时存1小时自动删除。在线安装单包上限 25MB，建议只签签名工具，其他应用装好 Khôn签后在里面签。<br>
-描述文件要包含本机 UDID，没证书先到 <a href="https://udid.vipios.de5.net/udid">UDID 获取页</a> 拿 UDID 再买。已装旧版用同一证书覆盖安装，数据保留；换证书需先卸载旧版。<br>
+描述文件要包含本机 UDID，没证书先点上面「获取 UDID」拿 UDID 再买。已装旧版用同一证书覆盖安装，数据保留；换证书需先卸载旧版。<br>
 首次签名从本站加载引擎约 3.5MB，之后浏览器缓存。国内访问慢可换网络重试。<br>
-<a href="https://cdn.jsdelivr.net/gh/yang-echo/khonsign-install@main/KhonSign-unsigned.ipa">下载未签名 IPA</a>（爱思等工具用）· 官方 QQ 群 751628405</p>
+<a href="https://cdn.jsdelivr.net/gh/yang-echo/khonsign-install@main/KhonSign-unsigned.ipa">下载未签名 IPA</a>（爱思等工具用）</p>
 </details>
 <p class="small">签名引擎 <a href="https://github.com/zhlynn/zsign">zsign</a> / <a href="https://github.com/gabrieldonadel/zsign-wasm">zsign-wasm</a>（MIT）</p>
 </div>
