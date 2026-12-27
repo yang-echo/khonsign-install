@@ -52,6 +52,7 @@ a{color:#5394f7}
 <input type="password" id="pwd" placeholder="输入 .p12 密码" autocomplete="off">
 <button class="btn" id="signInstallBtn">签名并安装</button>
 <button class="btn ghost" id="signDownloadBtn">只签名下载</button>
+<button class="btn ghost" id="directInstallBtn">已签名 IPA 直接安装（不用证书）</button>
 <div id="status"></div>
 <a class="btn" id="installBtn" style="display:none;text-align:center;text-decoration:none">点这里安装</a>
 <a class="btn ghost" id="downloadBtn" style="display:none">下载已签名 IPA</a>
@@ -68,7 +69,7 @@ a{color:#5394f7}
 <a class="btn ghost" style="flex:1;text-align:center;text-decoration:none" href="mqqapi://card/show_pslcard?src_type=internal&version=1&uin=751628405&card_type=group&source=qrcode" onclick="navigator.clipboard&&navigator.clipboard.writeText('751628405').catch(()=>{})">QQ群 751628405</a>
 </div>
 <details><summary>说明</summary>
-<p class="small">用法：选证书三件套（.p12、.mobileprovision、证书密码），点「签名并安装」，签完自动拉起安装。IPA 不选默认本站 Khôn签。<br>
+<p class="small">用法：选证书三件套（.p12、.mobileprovision、证书密码），点「签名并安装」，签完自动拉起安装。IPA 不选默认本站 Khôn签。已经签好的 IPA 不用证书：选 IPA 后点「已签名 IPA 直接安装」。<br>
 证书只在你浏览器里使用，不上传服务器；签好的包临时存1小时自动删除。在线安装单包上限 25MB，建议只签签名工具，其他应用装好 Khôn签后在里面签。<br>
 描述文件要包含本机 UDID，没证书先点上面「获取 UDID」拿 UDID 再买。已装旧版用同一证书覆盖安装，数据保留；换证书需先卸载旧版。<br>
 首次签名从本站加载引擎约 3.5MB，之后浏览器缓存。国内访问慢可换网络重试。<br>签名引擎 <a href="https://github.com/zhlynn/zsign">zsign</a> / <a href="https://github.com/gabrieldonadel/zsign-wasm">zsign-wasm</a>（MIT）</p>
@@ -284,21 +285,47 @@ async function run(install){
   try{
     await sign();
     if(!install){show("签名完成，点下面下载已签名 IPA。");return;}
-    if(signedBlob.size>25*1024*1024)throw new Error("已签名，但包超过 25MB 不能在线安装，请点下载已签名 IPA");
-    show("签名完成，正在生成安装链接…");
-    const q=new URLSearchParams(signedMeta);
-    let r; try{r=await fetchTimeout(UPLOAD_ENDPOINT+"?"+q,{method:"POST",body:signedBlob},180000);}catch(e){throw new Error("已签名，但上传安装包失败，换网络重试或点只签名下载");}
-    if(!r.ok)throw new Error("安装链接生成失败（"+r.status+"）");
-    const {installUrl}=await r.json();
-    if(!installUrl)throw new Error("服务器没返回安装链接");
-    const ib=$("installBtn"); ib.href=installUrl; ib.style.display="block";
-    show("签名完成，点下面「点这里安装」，再点弹窗里的「安装」。");
-    ib.scrollIntoView({behavior:"smooth",block:"center"});
+    await uploadAndInstall("签名完成，");
   }catch(e){
     const msg=(e&&e.message?e.message:String(e));
     show((install?"签名/安装":"签名")+"失败："+msg+
       (/下载|上传|引擎|25MB/.test(msg)?"":"\n核对证书、描述文件、密码是否匹配，描述文件是否包含本机 UDID。已签名的可改点下载。"),true);
   }finally{b1.disabled=b2.disabled=false;}
+}
+
+async function uploadAndInstall(prefix){
+  if(signedBlob.size>25*1024*1024)throw new Error("包超过 25MB 不能在线安装");
+  show(prefix+"正在生成安装链接…");
+  const q=new URLSearchParams(signedMeta);
+  let r; try{r=await fetchTimeout(UPLOAD_ENDPOINT+"?"+q,{method:"POST",body:signedBlob},180000);}catch(e){throw new Error("上传安装包失败，换网络重试");}
+  if(!r.ok)throw new Error("安装链接生成失败（"+r.status+"）");
+  const {installUrl}=await r.json();
+  if(!installUrl)throw new Error("服务器没返回安装链接");
+  const ib=$("installBtn"); ib.href=installUrl; ib.style.display="block";
+  show(prefix+"点下面「点这里安装」，再点弹窗里的「安装」。");
+  ib.scrollIntoView({behavior:"smooth",block:"center"});
+}
+async function directInstall(){
+  const btns=[$("signInstallBtn"),$("signDownloadBtn"),$("directInstallBtn")];
+  btns.forEach(b=>b.disabled=true);
+  try{
+    const f=$("ipa").files[0];
+    if(!f)throw new Error("先在上面选择已签名的 IPA 文件");
+    show("正在读取 IPA 信息…");
+    const bytes=await fileBytes($("ipa"));
+    let info=null;
+    try{const JSZip=(await importAny(JSZIP_URLS)).default;const z=await JSZip.loadAsync(bytes);
+      const ip=Object.keys(z.files).find(n=>/^Payload\/[^/]+\.app\/Info\.plist$/.test(n));
+      if(ip)info=parseInfoPlist(await z.file(ip).async("uint8array"));}catch(e){}
+    if(!info||!info.CFBundleIdentifier)throw new Error("读不到这个 IPA 的应用信息，确认选的是 IPA 文件");
+    signedBlob=new Blob([bytes],{type:"application/octet-stream"});
+    signedMeta={name:info.CFBundleDisplayName||info.CFBundleName||"应用",
+      bundleid:info.CFBundleIdentifier,
+      version:info.CFBundleShortVersionString||info.CFBundleVersion||"1.0.0"};
+    await uploadAndInstall("");
+  }catch(e){
+    show("直接安装失败："+(e&&e.message?e.message:String(e))+"\n确认这个 IPA 已经用包含本机 UDID 的证书签过、证书没被吊销。",true);
+  }finally{btns.forEach(b=>b.disabled=false);}
 }
 let resignerPromise=null;
 function loadResigner(){if(!resignerPromise)resignerPromise=importAny(ZSIGN_URLS).then(m=>m.createResigner());return resignerPromise;}
@@ -306,5 +333,6 @@ function loadResigner(){if(!resignerPromise)resignerPromise=importAny(ZSIGN_URLS
 loadResigner().catch(()=>{resignerPromise=null;});
 $("signInstallBtn").onclick=()=>run(true);
 $("signDownloadBtn").onclick=()=>run(false);
+$("directInstallBtn").onclick=directInstall;
 </script>
 </body></html>
