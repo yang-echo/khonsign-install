@@ -565,8 +565,9 @@ async function queryOcsp(forge,certs){
   const pubDer=forge.asn1.toDer(forge.pki.publicKeyToAsn1(issuer.publicKey)).getBytes();
   // subjectPublicKey BIT STRING 内容（去掉标签/长度/未用位数）
   const pubAsn1=forge.asn1.fromDer(pubDer);
-  const bitString=pubAsn1.value[1].value;
-  const mdKey=forge.md.sha1.create();mdKey.update(bitString.slice(1));
+  const bitDer=forge.asn1.toDer(pubAsn1.value[1]).getBytes();
+  let hdr=2; if(bitDer.charCodeAt(1)&0x80)hdr=2+(bitDer.charCodeAt(1)&0x7f);
+  const mdKey=forge.md.sha1.create();mdKey.update(bitDer.slice(hdr+1));
   const A=forge.asn1;
   const certId=A.create(A.Class.UNIVERSAL,A.Type.SEQUENCE,true,[
     A.create(A.Class.UNIVERSAL,A.Type.SEQUENCE,true,[
@@ -599,12 +600,14 @@ function parseOcspResponse(forge,der){
   // responseBytes [0] -> SEQUENCE -> OID + OCTET STRING(单响应)
   const rb=resp.value[1].value[0];
   const basic=A.fromDer(rb.value[1].value);
-  const single=basic.value[0].value[0];
+  const tbs=basic.value[0];
+  const responses=tbs.value.find(n=>n.type===16&&Array.isArray(n.value)&&n.value.length&&n.value[0].type===16);
+  const single=responses&&responses.value[0];
+  if(!single)return "状态未知";
   const certStatus=single.value[1];
-  if(certStatus.tagClass===A.Class.UNIVERSAL)return "正常，未被撤销";
-  if(certStatus.type===1){
-    const revoked=certStatus.value[0];
-    let when="";try{when=revoked.value;}catch(e){}
+  if(certStatus.tagClass===128&&certStatus.type===0)return "正常，未被撤销";
+  if(certStatus.tagClass===128&&certStatus.type===1){
+    let when="";try{when=certStatus.value[0].value;}catch(e){}
     return "已被 Apple 撤销"+(when?"（"+when+"）":"");
   }
   return "状态未知";
