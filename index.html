@@ -33,9 +33,80 @@ summary{color:#5394f7;font-weight:600;cursor:pointer;user-select:none;-webkit-us
 #status.err{background:#fdecec;color:#b00020}
 .small{font-size:13px;color:#888;line-height:1.7}
 a{color:#5394f7}
+.group{font-weight:700;margin:18px 0 8px;color:#333}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tile{display:block;background:#f4f9ff;border:1.5px solid #d8e2f2;border-radius:14px;padding:14px;text-decoration:none;color:#111}
+.tile:active{background:#eaf2fe}
+.tic{display:flex;width:40px;height:40px;border-radius:11px;background:#5394f7;color:#fff;align-items:center;justify-content:center;font-size:20px;margin-bottom:8px}
+.tt2{display:block;font-weight:700;font-size:16px}
+.ts{display:block;color:#888;font-size:13px;margin-top:3px;line-height:1.5}
+.back{color:#5394f7;text-decoration:none;font-weight:600}
+.result{display:none;background:#f2f2f7;border-radius:12px;padding:12px 14px;margin-top:14px;font-size:14px;line-height:1.6;word-break:break-all}
+.result.err{background:#fdecec;color:#b00020}
+.kv{display:flex;justify-content:space-between;gap:14px;padding:5px 0;border-bottom:1px solid #e6e6ee}
+.kv span{color:#666;flex:none}.kv b{text-align:right;font-weight:600}
 </style>
 <script type="importmap">{"imports":{"jszip":"./engine/jszip.js"}}</script>
-</head><body><div class="card">
+</head><body><div class="card" id="homeView">
+<h1>Khôn签工具箱</h1><span class="tag">iOS 18+</span>
+<p class="sub">点一个功能进去操作。证书和文件都在你浏览器里处理，不上传。</p>
+<div class="group">签名安装</div>
+<div class="tiles">
+<a class="tile" href="#sign"><span class="tic">✍</span><span class="tt2">签名并安装</span><span class="ts">选证书签名，默认本站 Khôn签</span></a>
+<a class="tile" href="#sign"><span class="tic">⬇</span><span class="tt2">已签名直接安装</span><span class="ts">签好的 IPA 不用证书直接装</span></a>
+</div>
+<div class="group">证书与 P12</div>
+<div class="tiles">
+<a class="tile" href="#inspect"><span class="tic">🛡</span><span class="tt2">P12 证书检测</span><span class="ts">有效期与撤销状态</span></a>
+<a class="tile" href="#entitlements"><span class="tic">🔑</span><span class="tt2">P12 权限检测</span><span class="ts">绑定核对与权限列表</span></a>
+<a class="tile" href="#password"><span class="tic">🔒</span><span class="tt2">P12 密码修改</span><span class="ts">本地改证书密码</span></a>
+<a class="tile" href="https://udid.vipios.de5.net/udid"><span class="tic">📱</span><span class="tt2">获取 UDID</span><span class="ts">买证书前先拿 UDID</span></a>
+</div>
+<div style="display:flex;gap:10px;margin:14px 0">
+<a class="btn ghost" style="flex:1;text-align:center;text-decoration:none" href="mqqapi://card/show_pslcard?src_type=internal&version=1&uin=751628405&card_type=group&source=qrcode" onclick="navigator.clipboard&&navigator.clipboard.writeText('751628405').catch(()=>{})">QQ群 751628405</a>
+</div>
+</div>
+<div class="card" id="inspectView" style="display:none">
+<a class="back" href="#home">‹ 返回工具箱</a>
+<h1 style="display:block;margin-top:6px">P12 证书检测</h1>
+<p class="sub">上传 P12 或描述文件，查询有效期与 Apple 撤销状态。文件不离开这台设备；撤销查询只发送证书序列号。</p>
+<input type="file" class="hide" id="inspFile" accept=".p12,.mobileprovision">
+<label class="upload" id="inspBox" for="inspFile"><span class="tx"><span class="tt" id="inspTitle">选择 P12 或描述文件</span><span class="sb">.p12 / .mobileprovision</span></span></label>
+<label>证书密码（选描述文件不用填）</label>
+<input type="password" id="inspPwd" placeholder="输入 .p12 密码" autocomplete="off">
+<button class="btn" id="inspBtn">开始检测</button>
+<div class="result" id="inspResult"></div>
+</div>
+<div class="card" id="entView" style="display:none">
+<a class="back" href="#home">‹ 返回工具箱</a>
+<h1 style="display:block;margin-top:6px">P12 权限检测</h1>
+<p class="sub">上传证书与描述文件，本地校验绑定并查看权限列表。全部在本地完成。</p>
+<input type="file" class="hide" id="entP12" accept=".p12">
+<label class="upload" for="entP12"><span class="tx"><span class="tt" id="entP12Title">选择证书文件</span><span class="sb">.p12 证书文件</span></span></label>
+<input type="file" class="hide" id="entProv" accept=".mobileprovision">
+<label class="upload" for="entProv"><span class="tx"><span class="tt" id="entProvTitle">选择描述文件</span><span class="sb">.mobileprovision 描述文件</span></span></label>
+<label>证书密码</label>
+<input type="password" id="entPwd" placeholder="输入 .p12 密码" autocomplete="off">
+<button class="btn" id="entBtn">开始检测</button>
+<div class="result" id="entResult"></div>
+</div>
+<div class="card" id="pwdView" style="display:none">
+<a class="back" href="#home">‹ 返回工具箱</a>
+<h1 style="display:block;margin-top:6px">P12 密码修改</h1>
+<p class="sub">选证书，验证当前密码后写入新密码。全部在本地完成，文件不离开这台设备。</p>
+<input type="file" class="hide" id="pwdP12" accept=".p12">
+<label class="upload" for="pwdP12"><span class="tx"><span class="tt" id="pwdP12Title">选择证书文件</span><span class="sb">.p12 证书文件</span></span></label>
+<label>当前密码</label>
+<input type="password" id="pwdOld" placeholder="输入当前密码" autocomplete="off">
+<label>新密码</label>
+<input type="password" id="pwdNew" placeholder="输入新密码" autocomplete="off">
+<label>确认新密码</label>
+<input type="password" id="pwdNew2" placeholder="再输一次新密码" autocomplete="off">
+<button class="btn" id="pwdBtn">修改密码并下载</button>
+<div class="result" id="pwdResult"></div>
+</div>
+<div class="card" id="signView" style="display:none">
+<a class="back" href="#home">‹ 返回工具箱</a>
 <h1>Khôn签在线安装</h1><span class="tag">iOS 18+</span>
 <p class="sub">选证书，点签名并安装。签名在你浏览器里完成，证书不上传。</p>
 <p class="sub">在线安装单包上限 25MB，建议只签签名工具；其他应用请用签名工具安装。</p>
