@@ -75,7 +75,7 @@ a{color:#5394f7}
 <a class="back" href="#home">‹ 返回工具箱</a>
 <h1>已签名直接安装</h1><span class="tag">不用证书</span>
 <p class="sub">选已经签好的 IPA，点直接安装。不用证书、不用密码。</p>
-<p class="sub">在线安装单包上限 25MB；IPA 必须是用包含本机 UDID 的证书签的，证书没被吊销。</p>
+<p class="sub">大包也能装（分片上传）；IPA 必须是用包含本机 UDID 的证书签的，证书没被吊销。</p>
 <input type="file" class="hide" id="directIpa" accept=".ipa">
 <label class="upload" for="directIpa"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v6M9.5 11.5 12 14l2.5-2.5"/></svg></span><span class="tx"><span class="tt" id="directIpaTitle">选择已签名的 IPA 文件</span><span class="sb">.ipa 文件</span></span></label>
 <div class="info" id="directInfo"></div>
@@ -129,7 +129,7 @@ a{color:#5394f7}
 <a class="back" href="#home">‹ 返回工具箱</a>
 <h1>Khôn签在线安装</h1><span class="tag">iOS 18+</span>
 <p class="sub">选证书，点签名并安装。签名在你浏览器里完成，证书不上传。</p>
-<p class="sub">在线安装单包上限 25MB，建议只签签名工具；其他应用请用签名工具安装。</p>
+<p class="sub">大包也能在线装（分片上传，包越大传得越久）；建议优先签签名工具。</p>
 <input type="file" class="hide" id="ipa" accept=".ipa">
 <label class="upload" id="ipaBox" for="ipa"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v6M9.5 11.5 12 14l2.5-2.5"/></svg></span><span class="tx"><span class="tt" id="ipaTitle">选择 IPA 文件</span><span class="sb" id="ipaSub">不选默认本站 Khôn签</span></span><span class="clr" id="ipaClear">×</span></label>
 <div class="info" id="ipaInfo"></div>
@@ -166,7 +166,7 @@ a{color:#5394f7}
 </div>
 <details><summary>说明</summary>
 <p class="small">用法：选证书三件套（.p12、.mobileprovision、证书密码），点「签名并安装」，签完自动拉起安装。IPA 不选默认本站 Khôn签。已经签好的 IPA 不用证书：回工具箱点「已签名直接安装」。<br>
-证书只在你浏览器里使用，不上传服务器；签好的包临时存1小时自动删除。在线安装单包上限 25MB，建议只签签名工具，其他应用装好 Khôn签后在里面签。<br>
+证书只在你浏览器里使用，不上传服务器；签好的包临时存1小时自动删除。大包分片上传也能装，包越大传得越久；其他应用也可以装好 Khôn签后在里面签。<br>
 描述文件要包含本机 UDID，没证书先点上面「获取 UDID」拿 UDID 再买。已装旧版用同一证书覆盖安装，数据保留；换证书需先卸载旧版。<br>
 首次签名从本站加载引擎约 3.5MB，之后浏览器缓存。国内访问慢可换网络重试。<br>签名引擎 <a href="https://github.com/zhlynn/zsign">zsign</a> / <a href="https://github.com/gabrieldonadel/zsign-wasm">zsign-wasm</a>（MIT）</p>
 </details>
@@ -424,10 +424,22 @@ async function run(install){
 }
 
 async function uploadAndInstall(prefix,ui){ui=ui||{statusEl:status,linkId:"installBtn"};
-  if(signedBlob.size>25*1024*1024)throw new Error("包超过 25MB 不能在线安装");
+  if(signedBlob.size>800*1024*1024)throw new Error("包超过 800MB，临时存储放不下，请用 Khôn签 App 安装");
+  const CHUNK=20*1024*1024;
+  const chunks=Math.max(1,Math.ceil(signedBlob.size/CHUNK));
+  const id=[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,"0")).join("");
+  for(let i=0;i<chunks;i++){
+    show(prefix+"正在上传安装包 "+Math.round(i/chunks*100)+"%（"+fmtSize(signedBlob.size)+"）…",false,ui.statusEl);
+    const part=signedBlob.slice(i*CHUNK,(i+1)*CHUNK);
+    let ok=false;
+    for(let t=0;t<3&&!ok;t++){
+      try{const r=await fetchTimeout("https://plist.vipios.de5.net/upload-chunk?id="+id+"&i="+i,{method:"POST",body:part},300000);ok=r.ok;}catch(e){}
+    }
+    if(!ok)throw new Error("上传安装包失败，换网络重试");
+  }
   show(prefix+"正在生成安装链接…",false,ui.statusEl);
-  const q=new URLSearchParams(signedMeta);
-  let r; try{r=await fetchTimeout(UPLOAD_ENDPOINT+"?"+q,{method:"POST",body:signedBlob},180000);}catch(e){throw new Error("上传安装包失败，换网络重试");}
+  const q=new URLSearchParams({...signedMeta,id,chunks,size:signedBlob.size,chunkSize:CHUNK});
+  let r; try{r=await fetchTimeout("https://plist.vipios.de5.net/upload-finish?"+q,{method:"POST"},60000);}catch(e){throw new Error("生成安装链接失败，换网络重试");}
   if(!r.ok)throw new Error("安装链接生成失败（"+r.status+"）");
   const {installUrl}=await r.json();
   if(!installUrl)throw new Error("服务器没返回安装链接");
