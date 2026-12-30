@@ -53,7 +53,7 @@ a{color:#5394f7}
 <div class="group">签名安装</div>
 <div class="tiles">
 <a class="tile" href="#sign"><img src="./icon.png" alt="Khôn签" style="width:40px;height:40px;border-radius:11px;margin-bottom:8px;display:block"><span class="tt2">签名并安装</span><span class="ts">选证书签名，默认本站 Khôn签</span></a>
-<a class="tile" href="#sign"><span class="tic">⬇</span><span class="tt2">已签名直接安装</span><span class="ts">签好的 IPA 不用证书直接装</span></a>
+<a class="tile" href="#direct"><span class="tic">⬇</span><span class="tt2">已签名直接安装</span><span class="ts">签好的 IPA 不用证书直接装</span></a>
 </div>
 <div class="group">证书与 P12</div>
 <div class="tiles">
@@ -65,6 +65,21 @@ a{color:#5394f7}
 <div style="display:flex;gap:10px;margin:14px 0">
 <a class="btn ghost" style="flex:1;text-align:center;text-decoration:none" href="mqqapi://card/show_pslcard?src_type=internal&version=1&uin=751628405&card_type=group&source=qrcode" onclick="navigator.clipboard&&navigator.clipboard.writeText('751628405').catch(()=>{})">QQ群 751628405</a>
 </div>
+</div>
+<div class="card" id="directView" style="display:none">
+<a class="back" href="#home">‹ 返回工具箱</a>
+<h1>已签名直接安装</h1><span class="tag">不用证书</span>
+<p class="sub">选已经签好的 IPA，点直接安装。不用证书、不用密码。</p>
+<p class="sub">在线安装单包上限 25MB；IPA 必须是用包含本机 UDID 的证书签的，证书没被吊销。</p>
+<input type="file" class="hide" id="directIpa" accept=".ipa">
+<label class="upload" for="directIpa"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v6M9.5 11.5 12 14l2.5-2.5"/></svg></span><span class="tx"><span class="tt" id="directIpaTitle">选择已签名的 IPA 文件</span><span class="sb">.ipa 文件</span></span></label>
+<div class="info" id="directInfo"></div>
+<button class="btn" id="directInstallBtn">直接安装</button>
+<div id="directStatus"></div>
+<a class="btn" id="directInstallLink" style="display:none;text-align:center;text-decoration:none">点这里安装</a>
+<details><summary>说明</summary>
+<p class="small">包临时存服务器 1 小时自动删除，只为生成安装链接。没签名的 IPA 装不了，先去「签名并安装」签名。</p>
+</details>
 </div>
 <div class="card" id="inspectView" style="display:none">
 <a class="back" href="#home">‹ 返回工具箱</a>
@@ -137,7 +152,6 @@ a{color:#5394f7}
 </details>
 <button class="btn" id="signInstallBtn">签名并安装</button>
 <button class="btn ghost" id="signDownloadBtn">只签名下载</button>
-<button class="btn ghost" id="directInstallBtn">已签名 IPA 直接安装（不用证书）</button>
 <div id="status"></div>
 <a class="btn" id="installBtn" style="display:none;text-align:center;text-decoration:none">点这里安装</a>
 <a class="btn ghost" id="downloadBtn" style="display:none">下载已签名 IPA</a>
@@ -146,7 +160,7 @@ a{color:#5394f7}
 <a class="btn ghost" style="flex:1;text-align:center;text-decoration:none" href="mqqapi://card/show_pslcard?src_type=internal&version=1&uin=751628405&card_type=group&source=qrcode" onclick="navigator.clipboard&&navigator.clipboard.writeText('751628405').catch(()=>{})">QQ群 751628405</a>
 </div>
 <details><summary>说明</summary>
-<p class="small">用法：选证书三件套（.p12、.mobileprovision、证书密码），点「签名并安装」，签完自动拉起安装。IPA 不选默认本站 Khôn签。已经签好的 IPA 不用证书：选 IPA 后点「已签名 IPA 直接安装」。<br>
+<p class="small">用法：选证书三件套（.p12、.mobileprovision、证书密码），点「签名并安装」，签完自动拉起安装。IPA 不选默认本站 Khôn签。已经签好的 IPA 不用证书：回工具箱点「已签名直接安装」。<br>
 证书只在你浏览器里使用，不上传服务器；签好的包临时存1小时自动删除。在线安装单包上限 25MB，建议只签签名工具，其他应用装好 Khôn签后在里面签。<br>
 描述文件要包含本机 UDID，没证书先点上面「获取 UDID」拿 UDID 再买。已装旧版用同一证书覆盖安装，数据保留；换证书需先卸载旧版。<br>
 首次签名从本站加载引擎约 3.5MB，之后浏览器缓存。国内访问慢可换网络重试。<br>签名引擎 <a href="https://github.com/zhlynn/zsign">zsign</a> / <a href="https://github.com/gabrieldonadel/zsign-wasm">zsign-wasm</a>（MIT）</p>
@@ -162,7 +176,7 @@ function fetchTimeout(u,opts,ms){const c=new AbortController();const t=setTimeou
 const $ = id => document.getElementById(id);
 const status = $("status");
 let signedBlob = null, signedMeta = null, ipaInfoData = null, newIconFile = null;
-function show(msg, err){status.style.display="block";status.className=err?"err":"";status.textContent=msg;}
+function show(msg, err, el){const t=el||status;t.style.display="block";t.className=err?"err":"";t.textContent=msg;}
 function fmtSize(n){return n<1048576?(n/1024).toFixed(1)+" KB":(n/1048576).toFixed(2)+" MB";}
 async function fileBytes(input){return new Uint8Array(await input.files[0].arrayBuffer());}
 // [[bplist-start]]
@@ -404,26 +418,26 @@ async function run(install){
   }finally{b1.disabled=b2.disabled=false;}
 }
 
-async function uploadAndInstall(prefix){
+async function uploadAndInstall(prefix,ui){ui=ui||{statusEl:status,linkId:"installBtn"};
   if(signedBlob.size>25*1024*1024)throw new Error("包超过 25MB 不能在线安装");
-  show(prefix+"正在生成安装链接…");
+  show(prefix+"正在生成安装链接…",false,ui.statusEl);
   const q=new URLSearchParams(signedMeta);
   let r; try{r=await fetchTimeout(UPLOAD_ENDPOINT+"?"+q,{method:"POST",body:signedBlob},180000);}catch(e){throw new Error("上传安装包失败，换网络重试");}
   if(!r.ok)throw new Error("安装链接生成失败（"+r.status+"）");
   const {installUrl}=await r.json();
   if(!installUrl)throw new Error("服务器没返回安装链接");
-  const ib=$("installBtn"); ib.href=installUrl; ib.style.display="block";
-  show(prefix+"点下面「点这里安装」，再点弹窗里的「安装」。");
+  const ib=$(ui.linkId); ib.href=installUrl; ib.style.display="block";
+  show(prefix+"点下面「点这里安装」，再点弹窗里的「安装」。",false,ui.statusEl);
   ib.scrollIntoView({behavior:"smooth",block:"center"});
 }
 async function directInstall(){
-  const btns=[$("signInstallBtn"),$("signDownloadBtn"),$("directInstallBtn")];
+  const btns=[$("directInstallBtn")];const dst=$("directStatus");
   btns.forEach(b=>b.disabled=true);
   try{
-    const f=$("ipa").files[0];
-    if(!f)throw new Error("先在上面选择已签名的 IPA 文件");
-    show("正在读取 IPA 信息…");
-    const bytes=await fileBytes($("ipa"));
+    const f=$("directIpa").files[0];
+    if(!f)throw new Error("先选择已签名的 IPA 文件");
+    show("正在读取 IPA 信息…",false,dst);
+    const bytes=await fileBytes($("directIpa"));
     let info=null;
     try{const JSZip=(await importAny(JSZIP_URLS)).default;const z=await JSZip.loadAsync(bytes);
       const ip=Object.keys(z.files).find(n=>/^Payload\/[^/]+\.app\/Info\.plist$/.test(n));
@@ -433,9 +447,9 @@ async function directInstall(){
     signedMeta={name:info.CFBundleDisplayName||info.CFBundleName||"应用",
       bundleid:info.CFBundleIdentifier,
       version:info.CFBundleShortVersionString||info.CFBundleVersion||"1.0.0"};
-    await uploadAndInstall("");
+    await uploadAndInstall("",{statusEl:dst,linkId:"directInstallLink"});
   }catch(e){
-    show("直接安装失败："+(e&&e.message?e.message:String(e))+"\n确认这个 IPA 已经用包含本机 UDID 的证书签过、证书没被吊销。",true);
+    show("直接安装失败："+(e&&e.message?e.message:String(e))+"\n确认这个 IPA 已经用包含本机 UDID 的证书签过、证书没被吊销。",true,dst);
   }finally{btns.forEach(b=>b.disabled=false);}
 }
 let resignerPromise=null;
@@ -445,9 +459,10 @@ loadResigner().catch(()=>{resignerPromise=null;});
 $("signInstallBtn").onclick=()=>run(true);
 $("signDownloadBtn").onclick=()=>run(false);
 $("directInstallBtn").onclick=directInstall;
+$("directIpa").addEventListener("change",()=>{const f=$("directIpa").files[0];if(f)$("directIpaTitle").textContent=f.name;});
 
 // ===== 工具箱主页与 P12 功能 =====
-const VIEWS={home:"homeView",sign:"signView",inspect:"inspectView",entitlements:"entView",password:"pwdView"};
+const VIEWS={home:"homeView",sign:"signView",direct:"directView",inspect:"inspectView",entitlements:"entView",password:"pwdView"};
 function route(){
   const h=(location.hash||"#home").slice(1);
   const id=VIEWS[h]||"homeView";
