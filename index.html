@@ -546,7 +546,8 @@ $("inspBtn").addEventListener("click",async()=>{
       ["撤销状态","查询中…"],
     ]);
     showResult("inspResult",html);
-    const ocsp=await queryOcsp(forge,certs).catch(e=>"查询失败："+e.message);
+    const issuerCN=certField(cert,"issuer","CN")||"";
+    const ocsp=/WWDR/.test(issuerCN)?await queryOcsp(forge,certs).catch(e=>"查询失败："+e.message):"非 Apple WWDR 颁发，无法查询";
     showResult("inspResult",html.replace("查询中…",escHtml(ocsp)));
   }catch(e){showResult("inspResult",escHtml(e.message),true);}
 });
