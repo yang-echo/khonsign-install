@@ -445,5 +445,214 @@ loadResigner().catch(()=>{resignerPromise=null;});
 $("signInstallBtn").onclick=()=>run(true);
 $("signDownloadBtn").onclick=()=>run(false);
 $("directInstallBtn").onclick=directInstall;
+
+// ===== 工具箱主页与 P12 功能 =====
+const VIEWS={home:"homeView",sign:"signView",inspect:"inspectView",entitlements:"entView",password:"pwdView"};
+function route(){
+  const h=(location.hash||"#home").slice(1);
+  const id=VIEWS[h]||"homeView";
+  for(const v of Object.values(VIEWS))$(v).style.display=v===id?"block":"none";
+  window.scrollTo(0,0);
+}
+window.addEventListener("hashchange",route);
+let forgePromise=null;
+function loadForge(){
+  if(window.forge)return Promise.resolve(window.forge);
+  if(!forgePromise)forgePromise=new Promise((res,rej)=>{
+    const trySrc=srcs=>{if(!srcs.length)return rej(new Error("加密库加载失败，检查网络后重试"));
+      const sc=document.createElement("script");sc.src=srcs[0];
+      sc.onload=()=>window.forge?res(window.forge):trySrc(srcs.slice(1));
+      sc.onerror=()=>trySrc(srcs.slice(1));document.head.appendChild(sc);};
+    trySrc(["./engine/forge.min.js","https://cdn.jsdelivr.net/npm/node-forge@1.3.1/dist/forge.min.js"]);
+  });
+  return forgePromise;
+}
+function bytesToBinary(u8){let s="";for(let i=0;i<u8.length;i+=8192)s+=String.fromCharCode(...u8.subarray(i,i+8192));return s;}
+async function readP12(file,password){
+  const forge=await loadForge();
+  const der=bytesToBinary(new Uint8Array(await file.arrayBuffer()));
+  let p12;
+  try{p12=forge.pkcs12.pkcs12FromAsn1(forge.asn1.fromDer(der),password);}
+  catch(e){throw new Error("证书打开失败：密码不对或文件损坏");}
+  const certBags=p12.getBags({bagType:forge.pki.oids.certBag})[forge.pki.oids.certBag]||[];
+  const keyBags=p12.getBags({bagType:forge.pki.oids.pkcs8ShroudedKeyBag})[forge.pki.oids.pkcs8ShroudedKeyBag]||[];
+  if(!certBags.length)throw new Error("这个 P12 里没有证书");
+  return {forge,p12,certs:certBags.map(b=>b.cert),key:keyBags.length?keyBags[0].key:null};
+}
+function certField(cert,who,name){try{const f=cert[who].getField(name);return f?f.value:"";}catch(e){return "";}}
+function certFingerprint(forge,cert){
+  const der=forge.asn1.toDer(forge.pki.certificateToAsn1(cert)).getBytes();
+  const md=forge.md.sha1.create();md.update(der);return md.digest().toHex().toUpperCase();
+}
+function fmtDate(d){return d?new Date(d).toLocaleString("zh-CN",{hour12:false}):"—";}
+function daysLeft(d){return Math.ceil((new Date(d)-Date.now())/864e5);}
+function parseProvision(bytes){
+  const text=new TextDecoder("latin1").decode(bytes);
+  const m=text.match(/<plist[\s\S]*<\/plist>/);
+  if(!m)throw new Error("描述文件解析失败，确认是 .mobileprovision 文件");
+  const doc=new DOMParser().parseFromString(m[0],"text/xml");
+  function val(node){
+    if(!node)return null;
+    switch(node.tagName){
+      case "dict":{const o={};const kids=[...node.children];
+        for(let i=0;i<kids.length;i+=2)o[kids[i].textContent]=val(kids[i+1]);return o;}
+      case "array":return [...node.children].map(val);
+      case "string":return node.textContent;
+      case "integer":return Number(node.textContent);
+      case "true":return true;case "false":return false;
+      case "date":return node.textContent;
+      case "data":return node.textContent.replace(/\s+/g,"");
+      default:return node.textContent;
+    }
+  }
+  return val(doc.querySelector("plist").firstElementChild);
+}
+function escHtml(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;");}
+function kvRows(rows){return rows.map(([k,v])=>`<div class="kv"><span>${escHtml(k)}</span><b>${escHtml(v)}</b></div>`).join("");}
+function showResult(id,html,err){const el=$(id);el.style.display="block";el.className="result"+(err?" err":"");el.innerHTML=html;}
+for(const [input,title] of [["inspFile","inspTitle"],["entP12","entP12Title"],["entProv","entProvTitle"],["pwdP12","pwdP12Title"]]){
+  $(input).addEventListener("change",()=>{const f=$(input).files[0];if(f)$(title).textContent=f.name;});
+}
+// 证书检测
+$("inspBtn").addEventListener("click",async()=>{
+  const f=$("inspFile").files[0];
+  if(!f)return showResult("inspResult","请先选择 P12 或描述文件",true);
+  showResult("inspResult","检测中…");
+  try{
+    if(/\.mobileprovision$/i.test(f.name)){
+      const prov=parseProvision(new Uint8Array(await f.arrayBuffer()));
+      const exp=prov.ExpirationDate,left=daysLeft(exp);
+      showResult("inspResult",kvRows([
+        ["类型","描述文件"],["名称",prov.Name||"—"],["Team",prov.TeamName||"—"],
+        ["Team ID",(prov.TeamIdentifier||[]).join(", ")||"—"],
+        ["App ID",(prov.Entitlements&&prov.Entitlements["application-identifier"])||"—"],
+        ["生效时间",fmtDate(prov.CreationDate)],["到期时间",fmtDate(exp)],
+        ["剩余",left<0?"已过期 "+(-left)+" 天":left+" 天"],
+        ["设备数",(prov.ProvisionedDevices||[]).length+" 台"],
+        ["撤销状态","描述文件本身不查撤销；选 P12 可查证书撤销状态"],
+      ]));
+      return;
+    }
+    const {forge,certs}=await readP12(f,$("inspPwd").value);
+    const cert=certs[0],left=daysLeft(cert.validity.notAfter);
+    let html=kvRows([
+      ["证书",certField(cert,"subject","CN")||"—"],
+      ["Team ID",certField(cert,"subject","OU")||"—"],
+      ["颁发者",certField(cert,"issuer","CN")||"—"],
+      ["生效时间",fmtDate(cert.validity.notBefore)],
+      ["到期时间",fmtDate(cert.validity.notAfter)],
+      ["剩余",left<0?"已过期 "+(-left)+" 天":left+" 天"],
+      ["序列号",cert.serialNumber.toUpperCase()],
+      ["撤销状态","查询中…"],
+    ]);
+    showResult("inspResult",html);
+    const ocsp=await queryOcsp(forge,certs).catch(e=>"查询失败："+e.message);
+    showResult("inspResult",html.replace("查询中…",escHtml(ocsp)));
+  }catch(e){showResult("inspResult",escHtml(e.message),true);}
+});
+async function queryOcsp(forge,certs){
+  const cert=certs[0];
+  const issuer=certs.find(c=>c!==cert)||null;
+  if(!issuer)throw new Error("P12 里没有颁发者证书链，无法构造撤销查询");
+  const nameDer=forge.asn1.toDer(forge.pki.distinguishedNameToAsn1(issuer.subject)).getBytes();
+  const mdName=forge.md.sha1.create();mdName.update(nameDer);
+  const pubDer=forge.asn1.toDer(forge.pki.publicKeyToAsn1(issuer.publicKey)).getBytes();
+  // subjectPublicKey BIT STRING 内容（去掉标签/长度/未用位数）
+  const pubAsn1=forge.asn1.fromDer(pubDer);
+  const bitString=pubAsn1.value[1].value;
+  const mdKey=forge.md.sha1.create();mdKey.update(bitString.slice(1));
+  const A=forge.asn1;
+  const certId=A.create(A.Class.UNIVERSAL,A.Type.SEQUENCE,true,[
+    A.create(A.Class.UNIVERSAL,A.Type.SEQUENCE,true,[
+      A.create(A.Class.UNIVERSAL,A.Type.OID,false,A.oidToDer(forge.pki.oids.sha1).getBytes()),
+      A.create(A.Class.UNIVERSAL,A.Type.NULL,false,"")]),
+    A.create(A.Class.UNIVERSAL,A.Type.OCTETSTRING,false,mdName.digest().getBytes()),
+    A.create(A.Class.UNIVERSAL,A.Type.OCTETSTRING,false,mdKey.digest().getBytes()),
+    A.create(A.Class.UNIVERSAL,A.Type.INTEGER,false,forge.util.hexToBytes(cert.serialNumber)),
+  ]);
+  const request=A.create(A.Class.UNIVERSAL,A.Type.SEQUENCE,true,[
+    A.create(A.Class.UNIVERSAL,A.Type.SEQUENCE,true,[
+      A.create(A.Class.UNIVERSAL,A.Type.SEQUENCE,true,[
+        A.create(A.Class.UNIVERSAL,A.Type.SEQUENCE,true,[certId])])])]);
+  const reqBytes=forge.asn1.toDer(request).getBytes();
+  const body=new Uint8Array(reqBytes.length);
+  for(let i=0;i<reqBytes.length;i++)body[i]=reqBytes.charCodeAt(i);
+  const r=await fetch("https://plist.vipios.de5.net/ocsp",{method:"POST",
+    headers:{"Content-Type":"application/ocsp-request"},body});
+  if(!r.ok)throw new Error("中转服务返回 "+r.status);
+  const respBytes=bytesToBinary(new Uint8Array(await r.arrayBuffer()));
+  return parseOcspResponse(forge,respBytes);
+}
+function parseOcspResponse(forge,der){
+  const A=forge.asn1,resp=A.fromDer(der);
+  const status=resp.value[0].value.charCodeAt(0);
+  if(status!==0)return "Apple 返回状态码 "+status+"，未查到结果";
+  // responseBytes [0] -> SEQUENCE -> OID + OCTET STRING(单响应)
+  const rb=resp.value[1].value[0];
+  const basic=A.fromDer(rb.value[1].value);
+  const single=basic.value[0].value[0];
+  const certStatus=single.value[1];
+  if(certStatus.tagClass===A.Class.UNIVERSAL)return "正常，未被撤销";
+  if(certStatus.type===1){
+    const revoked=certStatus.value[0];
+    let when="";try{when=revoked.value;}catch(e){}
+    return "已被 Apple 撤销"+(when?"（"+when+"）":"");
+  }
+  return "状态未知";
+}
+// 权限检测
+$("entBtn").addEventListener("click",async()=>{
+  const p12f=$("entP12").files[0],provf=$("entProv").files[0];
+  if(!p12f||!provf)return showResult("entResult","请选齐证书和描述文件",true);
+  showResult("entResult","检测中…");
+  try{
+    const {forge,certs}=await readP12(p12f,$("entPwd").value);
+    const cert=certs[0];
+    const prov=parseProvision(new Uint8Array(await provf.arrayBuffer()));
+    const fp=certFingerprint(forge,cert);
+    const devCerts=(prov.DeveloperCertificates||[]).map(b64=>{
+      const der=forge.util.decode64(b64);
+      const md=forge.md.sha1.create();md.update(der);return md.digest().toHex().toUpperCase();});
+    const bound=devCerts.includes(fp);
+    const teamId=certField(cert,"subject","OU");
+    const teamOk=(prov.TeamIdentifier||[]).includes(teamId);
+    const ent=prov.Entitlements||{};
+    const entRows=Object.entries(ent).map(([k,v])=>
+      `<div class="kv"><span>${escHtml(k)}</span><b>${escHtml(Array.isArray(v)?v.join(", "):String(v))}</b></div>`).join("");
+    showResult("entResult",kvRows([
+      ["匹配结论",bound&&teamOk?"证书与描述文件匹配，可以签名":bound?"证书已绑定，但 Team 不一致":"证书不在描述文件里，不能用这对签名"],
+      ["证书绑定",bound?"已绑定":"未绑定"],
+      ["Team 一致",teamOk?"一致":"不一致"],
+      ["Team ID",teamId||"—"],
+      ["证书到期",fmtDate(cert.validity.notAfter)],
+      ["描述文件",prov.Name||"—"],
+      ["描述文件到期",fmtDate(prov.ExpirationDate)],
+      ["权限项",Object.keys(ent).length+" 项"],
+    ])+'<div class="group">描述文件权限</div>'+entRows);
+  }catch(e){showResult("entResult",escHtml(e.message),true);}
+});
+// 密码修改
+$("pwdBtn").addEventListener("click",async()=>{
+  const f=$("pwdP12").files[0];
+  if(!f)return showResult("pwdResult","请先选择证书文件",true);
+  const oldPwd=$("pwdOld").value,newPwd=$("pwdNew").value;
+  if(!newPwd)return showResult("pwdResult","请填新密码",true);
+  if(newPwd!==$("pwdNew2").value)return showResult("pwdResult","两次新密码不一致",true);
+  showResult("pwdResult","处理中…");
+  try{
+    const {forge,certs,key}=await readP12(f,oldPwd);
+    if(!key)throw new Error("这个 P12 里没有私钥，无法改密码");
+    const asn1=forge.pkcs12.toPkcs12Asn1(key,certs,newPwd,{algorithm:"3des"});
+    const der=forge.asn1.toDer(asn1).getBytes();
+    const bytes=new Uint8Array(der.length);
+    for(let i=0;i<der.length;i++)bytes[i]=der.charCodeAt(i);
+    const a=document.createElement("a");
+    a.href=URL.createObjectURL(new Blob([bytes],{type:"application/x-pkcs12"}));
+    a.download=f.name.replace(/\.p12$/i,"")+"-新密码.p12";
+    a.click();
+    showResult("pwdResult","密码已修改，新证书文件已下载。旧文件还在，确认新文件能用后再删旧的。");
+  }catch(e){showResult("pwdResult",escHtml(e.message),true);}
+});
+route();
 </script>
 </body></html>
