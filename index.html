@@ -57,9 +57,9 @@ a{color:#5394f7}
 <a class="btn" id="installBtn" style="display:none;text-align:center;text-decoration:none">点这里安装</a>
 <a class="btn ghost" id="downloadBtn" style="display:none">下载已签名 IPA</a>
 <details><summary>高级选项</summary>
-<label>应用名称（留空保持原样）</label><input type="text" id="optName">
-<label>Bundle ID（留空保持原样）</label><input type="text" id="optBundle">
-<label>版本号（留空保持原样）</label><input type="text" id="optVersion">
+<label>应用名称（选 IPA 后自动读取，可改）</label><input type="text" id="optName">
+<label>Bundle ID（选 IPA 后自动读取，可改）</label><input type="text" id="optBundle">
+<label>版本号（选 IPA 后自动读取，可改）</label><input type="text" id="optVersion">
 <div class="opt"><input type="checkbox" id="optNoPlugins"><span>移除插件</span></div>
 <div class="opt"><input type="checkbox" id="optNoWatch"><span>移除手表应用</span></div>
 <div class="opt"><input type="checkbox" id="optFileSharing"><span>打开文件共享</span></div>
@@ -185,7 +185,7 @@ function parseInfoPlist(bytes) {
 
 $("ipa").onchange = async () => {
   const f=$("ipa").files[0], box=$("ipaInfo"); ipaInfoData=null;
-  if(!f){box.style.display="none";return;}
+  if(!f){box.style.display="none";$("optName").value="";$("optBundle").value="";$("optVersion").value="";return;}
   box.style.display="block"; box.textContent="解析中…";
   try{
     const JSZip=(await importAny(JSZIP_URLS)).default;
@@ -194,6 +194,9 @@ $("ipa").onchange = async () => {
     if(!infoPath) throw new Error("找不到应用 Info.plist，不是有效 IPA");
     const info=parseInfoPlist(await zip.file(infoPath).async("uint8array"));
     ipaInfoData=info;
+    $("optName").value=info.CFBundleDisplayName||info.CFBundleName||"";
+    $("optBundle").value=info.CFBundleIdentifier||"";
+    $("optVersion").value=info.CFBundleShortVersionString||info.CFBundleVersion||"";
     box.textContent=`${info.CFBundleDisplayName||info.CFBundleName||"未知"} · ${info.CFBundleIdentifier||""} · v${info.CFBundleShortVersionString||info.CFBundleVersion||"?"} · ${fmtSize(f.size)}`;
   }catch(e){box.textContent="解析失败："+e.message;}
 };
