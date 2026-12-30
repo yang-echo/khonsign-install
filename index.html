@@ -50,20 +50,26 @@ a{color:#5394f7}
 <div class="info" id="provInfo"></div>
 <label>证书密码</label>
 <input type="password" id="pwd" placeholder="输入 .p12 密码" autocomplete="off">
+<details id="advBox"><summary>高级功能（导入 IPA 后自动读取）</summary>
+<label>应用图标（选 IPA 后自动读取，点图标更换）</label>
+<div style="display:flex;align-items:center;gap:12px">
+<img id="iconPreview" alt="应用图标" style="width:64px;height:64px;border-radius:14px;background:#eaf2fe;object-fit:cover;cursor:pointer">
+<div class="small" id="iconHint">还没选 IPA；选好后这里显示原图标，点它选新图片更换</div>
+</div>
+<input type="file" class="hide" id="optIcon" accept="image/*">
+<label>应用名称（自动读取，可改）</label><input type="text" id="optName">
+<label>Bundle ID（自动读取，可改）</label><input type="text" id="optBundle">
+<label>版本号（自动读取，可改）</label><input type="text" id="optVersion">
+<div class="opt"><input type="checkbox" id="optNoPlugins"><span>移除插件</span></div>
+<div class="opt"><input type="checkbox" id="optNoWatch"><span>移除手表应用</span></div>
+<div class="opt"><input type="checkbox" id="optFileSharing"><span>打开文件共享</span></div>
+</details>
 <button class="btn" id="signInstallBtn">签名并安装</button>
 <button class="btn ghost" id="signDownloadBtn">只签名下载</button>
 <button class="btn ghost" id="directInstallBtn">已签名 IPA 直接安装（不用证书）</button>
 <div id="status"></div>
 <a class="btn" id="installBtn" style="display:none;text-align:center;text-decoration:none">点这里安装</a>
 <a class="btn ghost" id="downloadBtn" style="display:none">下载已签名 IPA</a>
-<details><summary>高级选项</summary>
-<label>应用名称（选 IPA 后自动读取，可改）</label><input type="text" id="optName">
-<label>Bundle ID（选 IPA 后自动读取，可改）</label><input type="text" id="optBundle">
-<label>版本号（选 IPA 后自动读取，可改）</label><input type="text" id="optVersion">
-<div class="opt"><input type="checkbox" id="optNoPlugins"><span>移除插件</span></div>
-<div class="opt"><input type="checkbox" id="optNoWatch"><span>移除手表应用</span></div>
-<div class="opt"><input type="checkbox" id="optFileSharing"><span>打开文件共享</span></div>
-</details>
 <div style="display:flex;gap:10px;margin:14px 0">
 <a class="btn ghost" style="flex:1;text-align:center;text-decoration:none" href="https://udid.vipios.de5.net/udid">获取 UDID</a>
 <a class="btn ghost" style="flex:1;text-align:center;text-decoration:none" href="mqqapi://card/show_pslcard?src_type=internal&version=1&uin=751628405&card_type=group&source=qrcode" onclick="navigator.clipboard&&navigator.clipboard.writeText('751628405').catch(()=>{})">QQ群 751628405</a>
@@ -84,7 +90,7 @@ async function importAny(urls){return Promise.any(urls.map(u=>Promise.race([impo
 function fetchTimeout(u,opts,ms){const c=new AbortController();const t=setTimeout(()=>c.abort(),ms);return fetch(u,{...opts,signal:c.signal}).finally(()=>clearTimeout(t));}
 const $ = id => document.getElementById(id);
 const status = $("status");
-let signedBlob = null, signedMeta = null, ipaInfoData = null;
+let signedBlob = null, signedMeta = null, ipaInfoData = null, newIconFile = null;
 function show(msg, err){status.style.display="block";status.className=err?"err":"";status.textContent=msg;}
 function fmtSize(n){return n<1048576?(n/1024).toFixed(1)+" KB":(n/1048576).toFixed(2)+" MB";}
 async function fileBytes(input){return new Uint8Array(await input.files[0].arrayBuffer());}
@@ -185,7 +191,7 @@ function parseInfoPlist(bytes) {
 
 $("ipa").onchange = async () => {
   const f=$("ipa").files[0], box=$("ipaInfo"); ipaInfoData=null;
-  if(!f){box.style.display="none";$("optName").value="";$("optBundle").value="";$("optVersion").value="";return;}
+  if(!f){box.style.display="none";$("optName").value="";$("optBundle").value="";$("optVersion").value="";newIconFile=null;$("optIcon").value="";$("iconPreview").removeAttribute("src");$("iconHint").textContent="还没选 IPA；选好后这里显示原图标，点它选新图片更换";return;}
   box.style.display="block"; box.textContent="解析中…";
   try{
     const JSZip=(await importAny(JSZIP_URLS)).default;
@@ -198,7 +204,23 @@ $("ipa").onchange = async () => {
     $("optBundle").value=info.CFBundleIdentifier||"";
     $("optVersion").value=info.CFBundleShortVersionString||info.CFBundleVersion||"";
     box.textContent=`${info.CFBundleDisplayName||info.CFBundleName||"未知"} · ${info.CFBundleIdentifier||""} · v${info.CFBundleShortVersionString||info.CFBundleVersion||"?"} · ${fmtSize(f.size)}`;
+    newIconFile=null;$("optIcon").value="";
+    const appDir=infoPath.replace(/Info\.plist$/,"");
+    const iconNames=Object.keys(zip.files).filter(n=>n.startsWith(appDir)&&/AppIcon[^/]*\.png$/i.test(n));
+    if(iconNames.length){
+      iconNames.sort((a,b)=>(zip.files[b]._data?zip.files[b]._data.uncompressedSize:0)-(zip.files[a]._data?zip.files[a]._data.uncompressedSize:0));
+      const iconBytes=await zip.file(iconNames[0]).async("uint8array");
+      $("iconPreview").src=URL.createObjectURL(new Blob([iconBytes],{type:"image/png"}));
+      $("iconHint").textContent="这是原图标，点它选新图片更换；不换就保持原样";
+    }else{$("iconPreview").removeAttribute("src");$("iconHint").textContent="这个 IPA 没读到图标文件，点这里选图片设置图标";}
   }catch(e){box.textContent="解析失败："+e.message;}
+};
+$("iconPreview").addEventListener("click",()=>$("optIcon").click());
+$("optIcon").onchange=()=>{
+  const f=$("optIcon").files[0]; if(!f)return;
+  newIconFile=f;
+  $("iconPreview").src=URL.createObjectURL(f);
+  $("iconHint").textContent="已选新图标："+f.name+"，签名时自动换上";
 };
 $("p12").onchange=()=>{const f=$("p12").files[0],box=$("p12Info");
   box.style.display=f?"block":"none"; if(f)box.textContent=`${f.name} · ${fmtSize(f.size)}`;};
@@ -232,7 +254,7 @@ for(const id of ["ipa","p12","prov"]){
 }
 async function preprocess(ipaBytes){
   const noP=$("optNoPlugins").checked,noW=$("optNoWatch").checked,fs=$("optFileSharing").checked;
-  if(!noP&&!noW&&!fs)return ipaBytes;
+  if(!noP&&!noW&&!fs&&!newIconFile)return ipaBytes;
   const JSZip=(await importAny(JSZIP_URLS)).default;
   const zip=await JSZip.loadAsync(ipaBytes);
   const names=Object.keys(zip.files);
@@ -243,8 +265,23 @@ async function preprocess(ipaBytes){
     if(noP&&(n.startsWith(appDir+"PlugIns/")||/\.appex\//.test(n)))zip.remove(n);
     if(noW&&(n.startsWith(appDir+"Watch/")||n.startsWith("Payload/Watch/")))zip.remove(n);
   }
-  if(fs){const info=parseInfoPlist(await zip.file(infoPath).async("uint8array"));
-    info.UIFileSharingEnabled=true;info.LSSupportsOpeningDocumentsInPlace=true;
+  if(fs||newIconFile){const info=parseInfoPlist(await zip.file(infoPath).async("uint8array"));
+    if(fs){info.UIFileSharingEnabled=true;info.LSSupportsOpeningDocumentsInPlace=true;}
+    if(newIconFile){
+      const bmp=await createImageBitmap(newIconFile);
+      const side=Math.min(bmp.width,bmp.height),sx=(bmp.width-side)/2,sy=(bmp.height-side)/2;
+      const sizes=[["AppIcon60x60@2x.png",120],["AppIcon60x60@3x.png",180],["AppIcon76x76@2x~ipad.png",152],["AppIcon83.5x83.5@2x~ipad.png",167]];
+      for(const [name,px] of sizes){
+        const cv=document.createElement("canvas");cv.width=px;cv.height=px;
+        cv.getContext("2d").drawImage(bmp,sx,sy,side,side,0,0,px,px);
+        const blob=await new Promise(r=>cv.toBlob(r,"image/png"));
+        zip.file(appDir+name,new Uint8Array(await blob.arrayBuffer()));
+      }
+      const primary={CFBundleIconFiles:["AppIcon60x60","AppIcon76x76","AppIcon83.5x83.5"]};
+      info.CFBundleIcons={CFBundlePrimaryIcon:primary};
+      info["CFBundleIcons~ipad"]={CFBundlePrimaryIcon:primary};
+      delete info.CFBundleIconName;
+    }
     zip.file(infoPath,plistToXml(info));}
   show("正在应用高级选项…");
   return zip.generateAsync({type:"uint8array",compression:"DEFLATE"});
