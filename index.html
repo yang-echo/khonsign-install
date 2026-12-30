@@ -9,12 +9,17 @@ h1{font-size:24px;margin:0;display:inline}
 label{display:block;margin:12px 0 5px;font-weight:600;font-size:15px}
 input[type=password],input[type=text]{width:100%;box-sizing:border-box;padding:13px 14px;border:1.5px solid #d8e2f2;border-radius:14px;background:#fbfcff;font-size:15px;outline:none}
 input[type=password]:focus,input[type=text]:focus{border-color:#5394f7;background:#fff;box-shadow:0 0 0 3px #eaf2fe}
-.upload{display:flex;align-items:center;gap:12px;margin:10px 0 0;padding:14px;border:1.5px dashed #b9d2f7;border-radius:14px;background:#fbfcff;cursor:pointer;transition:border-color .15s,background .15s}
-.upload:active{background:#eaf2fe}
-.upload.drag{border-color:#5394f7;background:#eaf2fe}
-.upload.has{border-style:solid;border-color:#5394f7;background:#f4f9ff}
-.upload .ic{flex:none;width:38px;height:38px;border-radius:10px;background:#eaf2fe;color:#5394f7;display:flex;align-items:center;justify-content:center}
-.upload .ic svg{width:22px;height:22px}
+.upload{display:flex;align-items:center;gap:13px;margin:10px 0 0;padding:15px 16px;border:1.5px solid #d8e2f2;border-radius:16px;background:linear-gradient(180deg,#fff,#f7faff);box-shadow:0 1px 3px rgba(83,148,247,.08);cursor:pointer;transition:border-color .15s,background .15s,box-shadow .15s}
+.upload:active{background:#eaf2fe;border-color:#5394f7}
+.upload.drag{border-color:#5394f7;background:#eaf2fe;box-shadow:0 0 0 3px #eaf2fe}
+.upload.has{border-color:#5394f7;background:#f4f9ff;box-shadow:0 0 0 3px #eaf2fe}
+.upload::after{content:"›";flex:none;color:#b9d2f7;font-size:22px;font-weight:600;line-height:1}
+.upload.has::after{display:none}
+.upload .ic{flex:none;width:44px;height:44px;border-radius:13px;background:linear-gradient(145deg,#6aa5f8,#5394f7);color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 3px 8px rgba(83,148,247,.35)}
+.upload .ic svg{width:24px;height:24px}
+.iconWrap{position:relative;flex:none;width:72px;height:72px;border-radius:18px;background:linear-gradient(145deg,#eaf2fe,#d8e2f2);border:1.5px solid #d8e2f2;box-shadow:0 2px 8px rgba(83,148,247,.15);display:flex;align-items:center;justify-content:center;color:#5394f7;font-size:13px;font-weight:600;cursor:pointer;overflow:hidden}
+.iconWrap img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.iconWrap img:not([src]){display:none}
 .upload .tx{flex:1;min-width:0}
 .upload .tt{display:block;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .upload .sb{display:block;font-size:13px;color:#888;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -139,7 +144,7 @@ a{color:#5394f7}
 <details id="advBox"><summary>高级功能（导入 IPA 后自动读取）</summary>
 <label>应用图标（选 IPA 后自动读取，点图标更换）</label>
 <div style="display:flex;align-items:center;gap:12px">
-<img id="iconPreview" alt="应用图标" style="width:64px;height:64px;border-radius:14px;background:#eaf2fe;object-fit:cover;cursor:pointer">
+<div class="iconWrap" id="iconWrap">图标<img id="iconPreview" alt=""></div>
 <div class="small" id="iconHint">还没选 IPA；选好后这里显示原图标，点它选新图片更换</div>
 </div>
 <input type="file" class="hide" id="optIcon" accept="image/*">
@@ -300,7 +305,7 @@ $("ipa").onchange = async () => {
     }else{$("iconPreview").removeAttribute("src");$("iconHint").textContent="这个 IPA 没读到图标文件，点这里选图片设置图标";}
   }catch(e){box.textContent="解析失败："+e.message;}
 };
-$("iconPreview").addEventListener("click",()=>$("optIcon").click());
+$("iconWrap").addEventListener("click",()=>$("optIcon").click());
 $("optIcon").onchange=()=>{
   const f=$("optIcon").files[0]; if(!f)return;
   newIconFile=f;
