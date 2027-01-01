@@ -34,8 +34,19 @@ details{margin-top:16px;border-top:1px solid #f0f0f0;padding-top:12px}
 summary{color:#5394f7;font-weight:600;cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;outline:none;padding:6px 0}
 .opt{display:flex;align-items:center;gap:10px;padding:8px 0}
 .opt input{width:20px;height:20px;accent-color:#5394f7}
-#status{white-space:pre-wrap;background:#f2f2f7;border-radius:10px;padding:12px;font-size:14px;display:none;margin-top:14px}
-#status.err{background:#fdecec;color:#b00020}
+.st{white-space:pre-wrap;background:#f4f9ff;border:1.5px solid #d8e2f2;border-radius:14px;padding:14px 16px;font-size:14px;display:none;margin-top:14px;line-height:1.6}
+.st.err{background:#fdecec;border-color:#f5c2c2;color:#b00020}
+.st.ok{background:#eafaf1;border-color:#b9e6cb;color:#176b3a}
+.stTitle{font-size:16px;font-weight:700;display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.stPct{font-size:20px;font-weight:800;color:#5394f7;font-variant-numeric:tabular-nums}
+.st.ok .stPct{color:#2e9e5b}
+.stBar{height:10px;background:#e0ebfc;border-radius:6px;overflow:hidden;margin:10px 0 8px}
+.stFill{height:100%;width:0;border-radius:6px;background:linear-gradient(90deg,#6aa5f8,#5394f7);transition:width .35s ease}
+.st.ok .stFill{background:#2e9e5b}
+.stFill.indet{width:40%!important;animation:stSlide 1.1s ease-in-out infinite alternate}
+@keyframes stSlide{from{margin-left:0}to{margin-left:60%}}
+.stSub{color:#666;font-size:13px}
+.st.ok .stSub{color:#2c7a4b}
 .small{font-size:13px;color:#888;line-height:1.7}
 a{color:#5394f7}
 .group{font-weight:700;margin:18px 0 8px;color:#333}
@@ -95,7 +106,7 @@ a{color:#5394f7}
 <label class="upload" for="directIpa"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v6M9.5 11.5 12 14l2.5-2.5"/></svg></span><span class="tx"><span class="tt" id="directIpaTitle">选择已签名的 IPA 文件</span><span class="sb">.ipa 文件</span></span></label>
 <div class="info" id="directInfo"></div>
 <button class="btn" id="directInstallBtn">直接安装</button>
-<div id="directStatus"></div>
+<div id="directStatus" class="st"></div>
 <a class="btn" id="directInstallLink" style="display:none;text-align:center;text-decoration:none">点这里安装</a>
 <div class="notice" id="directInstallTip"><b>已拉起安装</b>在系统弹窗里点「安装」，等桌面图标装完后回桌面打开。没弹窗先回桌面看看，再用 Safari 打开本页点一次。</div>
 <details><summary>说明</summary>
@@ -174,7 +185,7 @@ a{color:#5394f7}
 </details>
 <button class="btn" id="signInstallBtn">签名并安装</button>
 <button class="btn ghost" id="signDownloadBtn">只签名下载</button>
-<div id="status"></div>
+<div id="status" class="st"></div>
 <a class="btn big" id="installBtn" style="display:none;text-align:center;text-decoration:none">点这里安装</a>
 <div class="notice" id="installTip"><b>已拉起安装</b>在系统弹窗里点「安装」，等桌面图标装完后回桌面打开。网页没法知道装没装完，以桌面图标为准。</div>
 <a class="btn ghost" id="downloadBtn" style="display:none">下载已签名 IPA</a>
@@ -204,7 +215,15 @@ const status = $("status");
 let signedBlob = null, signedMeta = null, ipaInfoData = null, newIconFile = null;
 function setStep(n){for(let i=1;i<=3;i++){const e=$("step"+i);if(!e)continue;e.className="step"+(i<n?" done":i===n?" on":"");e.querySelector("i").textContent=i<n?"✓":i;}for(let i=1;i<=2;i++){const b=$("bar"+i);if(b)b.className="stepbar"+(i<n?" done":"");}}
 function certReady(){setStep($("p12").files[0]&&$("prov").files[0]&&$("pwd").value?2:1);}
-function show(msg, err, el){const t=el||status;t.style.display="block";t.className=err?"err":"";t.textContent=msg;}
+function esc(x){return String(x).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));}
+function show(msg, err, el, opt){const t=el||status;opt=opt||{};t.style.display="block";
+  const state=err?"err":(opt.state||"");
+  t.className="st"+(state?" "+state:"");
+  if(opt.pct===undefined&&!opt.title){t.textContent=msg;return;}
+  const pct=opt.pct==null?null:Math.max(0,Math.min(100,Math.round(opt.pct)));
+  t.innerHTML='<div class="stTitle"><span>'+esc(opt.title||msg)+'</span>'+(pct==null?"":'<span class="stPct">'+pct+'%</span>')+'</div>'
+    +'<div class="stBar"><div class="stFill'+(pct==null?" indet":"")+'"'+(pct==null?"":' style="width:'+pct+'%"')+'></div></div>'
+    +(opt.sub?'<div class="stSub">'+esc(opt.sub)+'</div>':"");}
 function fmtSize(n){return n<1048576?(n/1024).toFixed(1)+" KB":(n/1048576).toFixed(2)+" MB";}
 async function fileBytes(input){return new Uint8Array(await input.files[0].arrayBuffer());}
 // [[bplist-start]]
@@ -396,19 +415,19 @@ async function preprocess(ipaBytes){
       delete info.CFBundleIconName;
     }
     zip.file(infoPath,plistToXml(info));}
-  show("正在应用高级选项…");
+  show("",false,null,{title:"正在应用高级选项",pct:45,sub:"改名、图标、移除插件等，包越大越久"});
   return zip.generateAsync({type:"uint8array",compression:"DEFLATE"});
 }
 async function sign(){setStep(2);
   if(!$("p12").files[0])throw new Error("请先选择 .p12 证书文件");
   if(!$("prov").files[0])throw new Error("请先选择 .mobileprovision 描述文件");
-  show("正在加载签名引擎（首次约 3.5MB，国内网络可能要等一会儿）…");
+  show("",false,null,{title:"正在加载签名引擎",pct:10,sub:"首次约 3.5MB，国内网络可能要等一会儿，之后有缓存"});
   let resigner;
   try{resigner=await loadResigner();}
   catch(e){throw new Error("签名引擎加载失败，检查网络后重试");}
   let ipaBytes;
   if($("ipa").files[0])ipaBytes=await fileBytes($("ipa"));
-  else{show("正在下载本站 Khôn签 IPA…");
+  else{show("",false,null,{title:"正在下载本站 Khôn签 IPA",pct:null,sub:"下载完自动开始签名"});
     let r; try{r=await Promise.any(["./KhonSign-unsigned.ipa?v="+APP_VERSION+"&t="+Date.now(),DEFAULT_IPA_URL].map(u=>fetchTimeout(u,{},90000).then(x=>{if(!x.ok)throw 0;return x;})));}catch(e){throw new Error("IPA 下载失败，换网络重试或手动选择 IPA");}
     if(!r.ok)throw new Error("本站 IPA 下载失败，请手动选择 IPA");
     ipaBytes=new Uint8Array(await r.arrayBuffer());}
@@ -421,7 +440,7 @@ async function sign(){setStep(2);
   if($("optName").value.trim())opts.displayName=$("optName").value.trim();
   if($("optBundle").value.trim())opts.bundleId=$("optBundle").value.trim();
   if($("optVersion").value.trim())opts.bundleVersion=$("optVersion").value.trim();
-  show("正在签名，请勿关闭页面…");
+  show("",false,null,{title:"正在签名",pct:null,sub:"在你浏览器里签，证书不上传，请勿关闭页面"});
   const out=await resigner.signIpa(ipaBytes,opts);
   signedBlob=new Blob([out.data],{type:"application/octet-stream"});
   signedMeta={
@@ -437,7 +456,7 @@ async function run(install){
   b1.disabled=b2.disabled=true;
   try{
     await sign();
-    if(!install){show("签名完成，点下面下载已签名 IPA。");return;}
+    if(!install){show("",false,null,{title:"✓ 签名完成",pct:100,state:"ok",sub:"点下面「下载已签名 IPA」保存到文件"});return;}
     await uploadAndInstall("签名完成，");
   }catch(e){certReady();
     const msg=(e&&e.message?e.message:String(e));
@@ -448,26 +467,32 @@ async function run(install){
 
 async function uploadAndInstall(prefix,ui){ui=ui||{statusEl:status,linkId:"installBtn"};
   if(signedBlob.size>800*1024*1024)throw new Error("包超过 800MB，临时存储放不下，请用 Khôn签 App 安装");
-  const CHUNK=20*1024*1024;
+  const CHUNK=signedBlob.size<=20*1024*1024?1024*1024:20*1024*1024;
   const chunks=Math.max(1,Math.ceil(signedBlob.size/CHUNK));
   const id=[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,"0")).join("");
+  const t0=Date.now();
+  const upShow=done=>{const pct=done/signedBlob.size*100;const sec=(Date.now()-t0)/1000;
+    const eta=done>0&&done<signedBlob.size?Math.ceil(sec/done*(signedBlob.size-done)):0;
+    show("",false,ui.statusEl,{title:(prefix?"✓ 签名完成，":"")+"正在上传安装包",pct,
+      sub:"已传 "+fmtSize(done)+" / "+fmtSize(signedBlob.size)+(eta>2?"，约还需 "+eta+" 秒":"")+"，请勿关闭页面"});};
   for(let i=0;i<chunks;i++){
-    show(prefix+"正在上传安装包 "+Math.round(i/chunks*100)+"%（"+fmtSize(signedBlob.size)+"）…",false,ui.statusEl);
+    upShow(i*CHUNK);
     const part=signedBlob.slice(i*CHUNK,(i+1)*CHUNK);
     let ok=false;
     for(let t=0;t<3&&!ok;t++){
       try{const r=await fetchTimeout("https://khon.vipios.de5.net/upload-chunk?id="+id+"&i="+i,{method:"POST",body:part},300000);ok=r.ok;}catch(e){}
     }
     if(!ok)throw new Error("上传安装包失败，换网络重试");
+    upShow(Math.min(signedBlob.size,(i+1)*CHUNK));
   }
-  show(prefix+"正在生成安装链接…",false,ui.statusEl);
+  show("",false,ui.statusEl,{title:(prefix?"✓ 签名完成，":"")+"正在生成安装链接",pct:98,sub:"马上好"});
   const q=new URLSearchParams({...signedMeta,id,chunks,size:signedBlob.size,chunkSize:CHUNK});
   let r; try{r=await fetchTimeout("https://khon.vipios.de5.net/upload-finish?"+q,{method:"POST"},60000);}catch(e){throw new Error("生成安装链接失败，换网络重试");}
   if(!r.ok)throw new Error("安装链接生成失败（"+r.status+"）");
   const {installUrl}=await r.json();
   if(!installUrl)throw new Error("服务器没返回安装链接");
   const ib=$(ui.linkId); ib.href=installUrl; ib.style.display="block"; if(ui.linkId==="installBtn")setStep(3);
-  show(prefix+"点下面「点这里安装」，再点弹窗里的「安装」。",false,ui.statusEl);
+  show("",false,ui.statusEl,{title:"✓ "+(prefix?"签名完成":"准备完成")+"，点绿色按钮安装",pct:100,state:"ok",sub:"点下面「点这里安装」，再点系统弹窗里的「安装」，装完回桌面打开"});
   ib.scrollIntoView({behavior:"smooth",block:"center"});
 }
 async function directInstall(){
@@ -476,7 +501,7 @@ async function directInstall(){
   try{
     const f=$("directIpa").files[0];
     if(!f)throw new Error("先选择已签名的 IPA 文件");
-    show("正在读取 IPA 信息…",false,dst);
+    show("",false,dst,{title:"正在读取 IPA 信息",pct:null,sub:"读完自动上传生成安装链接"});
     const bytes=await fileBytes($("directIpa"));
     let info=null;
     try{const JSZip=(await importAny(JSZIP_URLS)).default;const z=await JSZip.loadAsync(bytes);
@@ -498,7 +523,7 @@ function loadResigner(){if(!resignerPromise)resignerPromise=importAny(ZSIGN_URLS
 loadResigner().catch(()=>{resignerPromise=null;});
 for(const id of ["p12","prov"])$(id).addEventListener("change",certReady);
 $("pwd").addEventListener("input",certReady);
-$("installBtn").addEventListener("click",()=>{$("installTip").style.display="block";show("已拉起安装：点系统弹窗里的「安装」，装完回桌面打开。没弹窗先回桌面看看图标，再点一次绿色按钮。");});
+$("installBtn").addEventListener("click",()=>{$("installTip").style.display="block";show("",false,null,{title:"✓ 已拉起安装",pct:100,state:"ok",sub:"点系统弹窗里的「安装」，装完回桌面打开。没弹窗先回桌面看看图标，再点一次绿色按钮"});});
 $("directInstallLink").addEventListener("click",()=>{$("directInstallTip").style.display="block";});
 $("signInstallBtn").onclick=()=>run(true);
 $("signDownloadBtn").onclick=()=>run(false);
