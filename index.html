@@ -204,7 +204,7 @@ a{color:#5394f7}
 </div>
 <script type="module">
 const UPLOAD_ENDPOINT = "https://khon.vipios.de5.net/upload";
-const APP_VERSION="1.3.6";
+const APP_VERSION="1.4.3";
 const DEFAULT_IPA_URL = "https://cdn.jsdelivr.net/gh/yang-echo/khonsign-install@main/KhonSign-unsigned.ipa?v="+APP_VERSION;
 const ZSIGN_URLS = ["./engine/dist/index.js","https://cdn.jsdelivr.net/npm/zsign-wasm@0.0.4/dist/index.js"];
 const JSZIP_URLS = ["./engine/jszip.js","https://cdn.jsdelivr.net/npm/jszip@3.10.1/+esm"];
@@ -470,6 +470,10 @@ async function uploadAndInstall(prefix,ui){ui=ui||{statusEl:status,linkId:"insta
   const CHUNK=signedBlob.size<=20*1024*1024?1024*1024:20*1024*1024;
   const chunks=Math.max(1,Math.ceil(signedBlob.size/CHUNK));
   const id=[...crypto.getRandomValues(new Uint8Array(16))].map(b=>b.toString(16).padStart(2,"0")).join("");
+  const tokenResp=await fetchTimeout("https://khon.vipios.de5.net/upload-token?id="+id+"&size="+signedBlob.size+"&chunks="+chunks+"&chunkSize="+CHUNK,{method:"POST"},60000).catch(()=>null);
+  if(!tokenResp||!tokenResp.ok)throw new Error("上传许可获取失败，换网络重试");
+  const {token:uploadToken}=await tokenResp.json();
+  if(!uploadToken)throw new Error("上传许可获取失败，换网络重试");
   const t0=Date.now();
   const upShow=done=>{const pct=done/signedBlob.size*100;const sec=(Date.now()-t0)/1000;
     const eta=done>0&&done<signedBlob.size?Math.ceil(sec/done*(signedBlob.size-done)):0;
@@ -480,14 +484,14 @@ async function uploadAndInstall(prefix,ui){ui=ui||{statusEl:status,linkId:"insta
     const part=signedBlob.slice(i*CHUNK,(i+1)*CHUNK);
     let ok=false;
     for(let t=0;t<3&&!ok;t++){
-      try{const r=await fetchTimeout("https://khon.vipios.de5.net/upload-chunk?id="+id+"&i="+i,{method:"POST",body:part},300000);ok=r.ok;}catch(e){}
+      try{const r=await fetchTimeout("https://khon.vipios.de5.net/upload-chunk?id="+id+"&i="+i,{method:"POST",body:part,headers:{"X-Upload-Token":uploadToken}},300000);ok=r.ok;}catch(e){}
     }
     if(!ok)throw new Error("上传安装包失败，换网络重试");
     upShow(Math.min(signedBlob.size,(i+1)*CHUNK));
   }
   show("",false,ui.statusEl,{title:(prefix?"✓ 签名完成，":"")+"正在生成安装链接",pct:98,sub:"马上好"});
   const q=new URLSearchParams({...signedMeta,id,chunks,size:signedBlob.size,chunkSize:CHUNK});
-  let r; try{r=await fetchTimeout("https://khon.vipios.de5.net/upload-finish?"+q,{method:"POST"},60000);}catch(e){throw new Error("生成安装链接失败，换网络重试");}
+  let r; try{r=await fetchTimeout("https://khon.vipios.de5.net/upload-finish?"+q,{method:"POST",headers:{"X-Upload-Token":uploadToken}},60000);}catch(e){throw new Error("生成安装链接失败，换网络重试");}
   if(!r.ok)throw new Error("安装链接生成失败（"+r.status+"）");
   const {installUrl}=await r.json();
   if(!installUrl)throw new Error("服务器没返回安装链接");
