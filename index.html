@@ -312,6 +312,7 @@ function parseInfoPlist(bytes) {
   const head = String.fromCharCode(...bytes.slice(0, 6));
   if (head === "bplist") return parseBplist(bytes);
   const text = new TextDecoder().decode(bytes);
+  try { const parsed = parseXmlPlist(text); if (parsed) return parsed; } catch (e) {}
   const obj = {};
   const re = /<key>([^<]+)<\/key>\s*<(string|integer|true|false)>([^<]*)<\//g;
   let m;
@@ -321,6 +322,106 @@ function parseInfoPlist(bytes) {
   return obj;
 }
 
+
+function parseXmlPlist(text) {
+  if (typeof DOMParser === "undefined") return null;
+  const doc = new DOMParser().parseFromString(text, "text/xml");
+  if (doc.querySelector("parsererror")) return null;
+  const root = doc.querySelector("plist");
+  if (!root || !root.firstElementChild) return null;
+  function conv(el) {
+    const tag = el.tagName.toLowerCase();
+    if (tag === "dict") {
+      const o = {}, kids = [...el.children];
+      for (let i = 0; i + 1 < kids.length; i += 2) o[kids[i].textContent] = conv(kids[i + 1]);
+      return o;
+    }
+    if (tag === "array") return [...el.children].map(conv);
+    if (tag === "string") return el.textContent;
+    if (tag === "integer" || tag === "real") return Number(el.textContent);
+    if (tag === "true") return true;
+    if (tag === "false") return false;
+    if (tag === "date") return new Date(el.textContent);
+    if (tag === "data") {
+      const bin = atob(el.textContent.replace(/\s+/g, ""));
+      return Uint8Array.from(bin, c => c.charCodeAt(0));
+    }
+    return el.textContent;
+  }
+  return conv(root.firstElementChild);
+}
+// 白图标修复（与 App 内同一思路，原创实现）：CFBundleIconName 指向
+// Assets.car 但对不上、或声明的图标 PNG 缺失时，桌面就是白图标。
+// 修法：用包内最大的现存图标 PNG 补齐声明文件、去掉 CFBundleIconName，
+// 让系统回退到散装 PNG；只有 Assets.car 时尝试从中提取方形 PNG。
+// 声明齐全且无 CFBundleIconName 的正常包不改。
+function iconVariants(name) {
+  const base = name.replace(/\.png$/i, "");
+  return base.includes("@") ? [base + ".png"] : [base + ".png", base + "@2x.png", base + "@3x.png"];
+}
+function extractIconFromCar(bytes) {
+  let best = null;
+  for (let i = 0; i + 24 < bytes.length; i++) {
+    if (bytes[i] !== 0x89 || bytes[i + 1] !== 0x50 || bytes[i + 2] !== 0x4e || bytes[i + 3] !== 0x47) continue;
+    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    let p = i + 8, w = 0, h = 0, end = -1, ok = true;
+    while (p + 8 <= bytes.length) {
+      const len = dv.getUint32(p);
+      const type = String.fromCharCode(bytes[p + 4], bytes[p + 5], bytes[p + 6], bytes[p + 7]);
+      if (len > bytes.length || p + 12 + len > bytes.length) { ok = false; break; }
+      if (type === "IHDR" && len >= 8) { w = dv.getUint32(p + 8); h = dv.getUint32(p + 12); }
+      p += 12 + len;
+      if (type === "IEND") { end = p; break; }
+    }
+    if (ok && end > 0 && w === h && w >= 120 && (!best || w > best.w)) best = { w, data: bytes.slice(i, end) };
+    if (end > i) i = end - 1;
+  }
+  return best ? best.data : null;
+}
+async function fixWhiteIcon(zip, appDir, info) {
+  const declared = [], seen = new Set();
+  let hasIconName = !!info.CFBundleIconName;
+  for (const key of ["CFBundleIcons", "CFBundleIcons~ipad"]) {
+    const primary = info[key] && info[key].CFBundlePrimaryIcon;
+    if (!primary) continue;
+    if (primary.CFBundleIconName) hasIconName = true;
+    for (const n of primary.CFBundleIconFiles || []) if (!seen.has(n)) { seen.add(n); declared.push(n); }
+  }
+  for (const n of info.CFBundleIconFiles || []) if (!seen.has(n)) { seen.add(n); declared.push(n); }
+  if (info.CFBundleIconFile && !seen.has(info.CFBundleIconFile)) declared.push(info.CFBundleIconFile);
+  const rootPngs = Object.keys(zip.files).filter(n =>
+    n.startsWith(appDir) && !n.slice(appDir.length).includes("/") && /\.png$/i.test(n));
+  const sizeOf = n => (zip.files[n]._data ? zip.files[n]._data.uncompressedSize : 0);
+  const exists = v => rootPngs.some(n => n.slice(appDir.length).toLowerCase() === v.toLowerCase());
+  let sourceName = null, sourceSize = -1;
+  for (const name of declared) for (const v of iconVariants(name)) {
+    const hit = rootPngs.find(n => n.slice(appDir.length).toLowerCase() === v.toLowerCase());
+    if (hit && sizeOf(hit) > sourceSize) { sourceSize = sizeOf(hit); sourceName = hit; }
+  }
+  if (!sourceName) for (const n of rootPngs) {
+    if (/^AppIcon/i.test(n.slice(appDir.length)) && sizeOf(n) > sourceSize) { sourceSize = sizeOf(n); sourceName = n; }
+  }
+  const missing = declared.some(name => iconVariants(name).some(v => !exists(v)));
+  if (sourceName && !hasIconName && declared.length && !missing) return false; // 正常包不改
+  let sourceBytes = null;
+  if (sourceName) sourceBytes = await zip.file(sourceName).async("uint8array");
+  else {
+    const car = zip.file(appDir + "Assets.car");
+    if (car) sourceBytes = extractIconFromCar(await car.async("uint8array"));
+    if (!sourceBytes) return false; // 无散装图标且 car 里提不出，留原样（用户可手动选图标）
+  }
+  const ensured = declared.length ? declared : ["AppIcon60x60", "AppIcon76x76", "AppIcon83.5x83.5"];
+  for (const name of ensured) for (const v of iconVariants(name)) {
+    if (!exists(v)) zip.file(appDir + v, sourceBytes);
+  }
+  for (const key of ["CFBundleIcons", "CFBundleIcons~ipad"]) {
+    const icons = (info[key] && typeof info[key] === "object") ? info[key] : {};
+    icons.CFBundlePrimaryIcon = { CFBundleIconFiles: ensured };
+    info[key] = icons;
+  }
+  delete info.CFBundleIconName;
+  return true;
+}
 $("ipa").onchange = async () => {
   const f=$("ipa").files[0], box=$("ipaInfo"); ipaInfoData=null;
   if(!f){box.style.display="none";$("optName").value="";$("optBundle").value="";$("optVersion").value="";newIconFile=null;$("optIcon").value="";$("iconPreview").removeAttribute("src");$("iconHint").textContent="还没选 IPA；选好后这里显示原图标，点它选新图片更换";return;}
@@ -344,7 +445,7 @@ $("ipa").onchange = async () => {
       const iconBytes=await zip.file(iconNames[0]).async("uint8array");
       $("iconPreview").src=URL.createObjectURL(new Blob([iconBytes],{type:"image/png"}));
       $("iconHint").textContent="这是原图标，点它选新图片更换；不换就保持原样";
-    }else{$("iconPreview").removeAttribute("src");$("iconHint").textContent="这个 IPA 没读到图标文件，点这里选图片设置图标";}
+    }else{$("iconPreview").removeAttribute("src");$("iconHint").textContent=zip.file(appDir+"Assets.car")?"图标在 Assets.car 里，签名时自动修复白图标；也可点这里选图片更换":"这个 IPA 没读到图标文件，点这里选图片设置图标";}
   }catch(e){box.textContent="解析失败："+e.message;}
 };
 $("iconWrap").addEventListener("click",()=>$("optIcon").click());
@@ -386,7 +487,6 @@ for(const id of ["ipa","p12","prov"]){
 }
 async function preprocess(ipaBytes){
   const noP=$("optNoPlugins").checked,noW=$("optNoWatch").checked,fs=$("optFileSharing").checked;
-  if(!noP&&!noW&&!fs&&!newIconFile)return ipaBytes;
   const JSZip=(await importAny(JSZIP_URLS)).default;
   const zip=await JSZip.loadAsync(ipaBytes);
   const names=Object.keys(zip.files);
@@ -397,7 +497,10 @@ async function preprocess(ipaBytes){
     if(noP&&(n.startsWith(appDir+"PlugIns/")||/\.appex\//.test(n)))zip.remove(n);
     if(noW&&(n.startsWith(appDir+"Watch/")||n.startsWith("Payload/Watch/")))zip.remove(n);
   }
-  if(fs||newIconFile){const info=parseInfoPlist(await zip.file(infoPath).async("uint8array"));
+  const info=parseInfoPlist(await zip.file(infoPath).async("uint8array"));
+  const iconFixed=!newIconFile&&await fixWhiteIcon(zip,appDir,info);
+  if(!noP&&!noW&&!fs&&!newIconFile&&!iconFixed)return ipaBytes;
+  if(fs||newIconFile||iconFixed){
     if(fs){info.UIFileSharingEnabled=true;info.LSSupportsOpeningDocumentsInPlace=true;}
     if(newIconFile){
       const bmp=await createImageBitmap(newIconFile);
